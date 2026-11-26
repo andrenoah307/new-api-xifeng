@@ -3680,6 +3680,9 @@
     "Blocked user IDs (one per line)": "禁止使用折扣码的用户 ID（每行一个）",
     "Blocked IP addresses (one per line)": "禁止使用折扣码的 IP（每行一个）",
     "Redis required. Restrictions apply across all discount codes; IP and device history starts when enabled.": "需要 Redis。限制覆盖所有折扣码；IP 与设备记录从启用后开始积累。",
-    "Invalid user ID": "无效的用户 ID"
+    "Invalid user ID": "无效的用户 ID",
+    "Mark as read": "设为已读",
+    "Tickets marked as read": "工单已设为已读",
+    "Mark {{count}} selected tickets as read for the team?": "将选中的 {{count}} 个工单设为团队已读？"
   }
 }

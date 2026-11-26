@@ -5830,6 +5830,9 @@
     "Blocked user IDs (one per line)": "Identifiants utilisateurs bloqués (un par ligne)",
     "Blocked IP addresses (one per line)": "Adresses IP bloquées (une par ligne)",
     "Redis required. Restrictions apply across all discount codes; IP and device history starts when enabled.": "Redis requis. Les restrictions couvrent tous les codes ; l’historique IP et navigateur commence à l’activation.",
-    "Invalid user ID": "Identifiant utilisateur invalide"
+    "Invalid user ID": "Identifiant utilisateur invalide",
+    "Mark as read": "Marquer comme lu",
+    "Tickets marked as read": "Tickets marqués comme lus",
+    "Mark {{count}} selected tickets as read for the team?": "Marquer les {{count}} tickets sélectionnés comme lus pour l’équipe ?"
   }
 }
