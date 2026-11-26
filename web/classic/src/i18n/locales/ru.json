@@ -5851,6 +5851,9 @@
     "Blocked user IDs (one per line)": "Заблокированные ID пользователей (по одному в строке)",
     "Blocked IP addresses (one per line)": "Заблокированные IP-адреса (по одному в строке)",
     "Redis required. Restrictions apply across all discount codes; IP and device history starts when enabled.": "Требуется Redis. Ограничения действуют для всех кодов; история IP и устройств ведётся с момента включения.",
-    "Invalid user ID": "Некорректный ID пользователя"
+    "Invalid user ID": "Некорректный ID пользователя",
+    "Mark as read": "Отметить прочитанными",
+    "Tickets marked as read": "Обращения отмечены прочитанными",
+    "Mark {{count}} selected tickets as read for the team?": "Отметить выбранные обращения ({{count}}) прочитанными для всей команды?"
   }
 }
