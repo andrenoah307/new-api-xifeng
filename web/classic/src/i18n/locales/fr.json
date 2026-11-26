@@ -5818,6 +5818,9 @@
     "Confirm Batch Update": "Confirmer la mise à jour groupée",
     "Top-ups": "Recharges",
     "Verify top-up payment": "Vérifier le paiement",
-    "Check only whether a top-up order exists and is paid.": "Vérifier uniquement si une commande de recharge existe et est payée."
+    "Check only whether a top-up order exists and is paid.": "Vérifier uniquement si une commande de recharge existe et est payée.",
+    "Mark as read": "Marquer comme lu",
+    "Tickets marked as read": "Tickets marqués comme lus",
+    "Mark {{count}} selected tickets as read for the team?": "Marquer les {{count}} tickets sélectionnés comme lus pour l’équipe ?"
   }
 }

@@ -5785,6 +5785,9 @@
     "Confirm Batch Update": "一括更新を確認",
     "Top-ups": "チャージ注文",
     "Verify top-up payment": "チャージの支払いを確認",
-    "Check only whether a top-up order exists and is paid.": "チャージ注文の有無と支払い済みかどうかのみを確認します。"
+    "Check only whether a top-up order exists and is paid.": "チャージ注文の有無と支払い済みかどうかのみを確認します。",
+    "Mark as read": "既読にする",
+    "Tickets marked as read": "チケットを既読にしました",
+    "Mark {{count}} selected tickets as read for the team?": "選択した {{count}} 件のチケットをチーム全体で既読にしますか？"
   }
 }

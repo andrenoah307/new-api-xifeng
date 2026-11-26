@@ -5839,6 +5839,9 @@
     "Confirm Batch Update": "Подтвердить массовое обновление",
     "Top-ups": "Пополнения",
     "Verify top-up payment": "Проверить оплату",
-    "Check only whether a top-up order exists and is paid.": "Проверить только наличие заказа на пополнение и факт его оплаты."
+    "Check only whether a top-up order exists and is paid.": "Проверить только наличие заказа на пополнение и факт его оплаты.",
+    "Mark as read": "Отметить прочитанными",
+    "Tickets marked as read": "Обращения отмечены прочитанными",
+    "Mark {{count}} selected tickets as read for the team?": "Отметить выбранные обращения ({{count}}) прочитанными для всей команды?"
   }
 }
