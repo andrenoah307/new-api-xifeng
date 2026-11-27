@@ -205,6 +205,7 @@ channel.query_failed: "查詢管道失敗"
 channel.no_valid_upstream: "無有效上游管道"
 channel.upstream_saturated: "當前分組上游負載已飽和，請稍後再試"
 channel.rate_limited: "目前分組下請求過於頻繁，請稍後重試"
+distributor.model_not_found: "模型不存在，請檢查模型名稱。"
 channel.no_available: "目前分組下暫無可用通道，請稍後重試"
 channel.connection_cleared: "上游連線已被管理員清理，請稍後重試"
 

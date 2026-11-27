@@ -225,15 +225,24 @@ func Distribute() func(c *gin.Context) {
 					})
 					if err != nil {
 						logger.LogError(c, fmt.Sprintf("distributor get channel failed: group=%s selected_group=%s model=%s err=%s", usingGroup, selectGroup, modelRequest.Model, err.Error()))
-						// 如果错误，但是渠道不为空，说明是数据库一致性问题
-						//if channel != nil {
-						//	common.SysError(fmt.Sprintf("渠道不存在：%d", channel.Id))
-						//	message = "数据库一致性已被破坏，请联系管理员"
-						//}
 						abortWithOpenAiMessage(c, http.StatusServiceUnavailable, i18n.T(c, i18n.MsgChannelNoAvailable), types.ErrorCodeModelNotFound)
 						return
 					}
 					if channel == nil {
+						groups := []string{usingGroup}
+						if usingGroup == "auto" {
+							groups = service.GetUserAutoGroup(common.GetContextKeyString(c, constant.ContextKeyUserGroup))
+						}
+						for i, group := range groups {
+							groups[i] = service.UserRoutingTargetGroup(c, group, modelRequest.Model)
+						}
+						configured, lookupErr := model.IsModelConfiguredForGroups(groups, modelRequest.Model)
+						if lookupErr != nil {
+							logger.LogError(c, fmt.Sprintf("distributor model lookup failed: %v", lookupErr))
+						} else if !configured {
+							abortWithOpenAiMessage(c, http.StatusNotFound, i18n.T(c, i18n.MsgDistributorModelNotFound), types.ErrorCodeModelNotFound)
+							return
+						}
 						logger.LogError(c, fmt.Sprintf("distributor no available channel: group=%s selected_group=%s model=%s", usingGroup, selectGroup, modelRequest.Model))
 						abortWithOpenAiMessage(c, http.StatusServiceUnavailable, i18n.T(c, i18n.MsgChannelNoAvailable), types.ErrorCodeModelNotFound)
 						return

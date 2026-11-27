@@ -235,6 +235,7 @@ const (
 	MsgChannelNoValidUpstream   = "channel.no_valid_upstream"
 	MsgChannelUpstreamSaturated = "channel.upstream_saturated"
 	MsgChannelRateLimited       = "channel.rate_limited"
+	MsgDistributorModelNotFound = "distributor.model_not_found"
 	MsgChannelNoAvailable       = "channel.no_available"
 	// MsgChannelConnectionCleared is returned to the downstream caller when an
 	// administrator cleared an overdue upstream connection. It names no channel.

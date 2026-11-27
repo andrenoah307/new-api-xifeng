@@ -207,6 +207,7 @@ channel.query_failed: "Failed to query channel"
 channel.no_valid_upstream: "No valid upstream channel"
 channel.upstream_saturated: "Current group upstream load is saturated, please try again later"
 channel.rate_limited: "Requests in the current group are too frequent. Please try again later."
+distributor.model_not_found: "Model not found. Please check the model name."
 channel.no_available: "No available channel for the current group. Please try again later."
 channel.connection_cleared: "The upstream connection was cleared by an administrator. Please try again."
 
