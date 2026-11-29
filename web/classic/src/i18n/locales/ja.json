@@ -5346,6 +5346,9 @@
     "Update {{count}} tickets to {{status}}? Closing refund tickets cancels pending refunds.": "{{count}} 件のチケットを「{{status}}」に更新しますか？返金チケットを閉じると、審査待ちの返金はキャンセルされます。",
     "Ticket status updated": "チケットの状態を更新しました",
     "Clear selection": "選択を解除",
-    "Confirm Batch Update": "一括更新を確認"
+    "Confirm Batch Update": "一括更新を確認",
+    "Top-ups": "チャージ注文",
+    "Verify top-up payment": "チャージの支払いを確認",
+    "Check only whether a top-up order exists and is paid.": "チャージ注文の有無と支払い済みかどうかのみを確認します。"
   }
 }

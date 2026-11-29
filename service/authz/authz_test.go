@@ -46,6 +46,9 @@ func TestInitSeedsBuiltInRolesAndPoliciesOnce(t *testing.T) {
 	assert.Equal(t, BuiltInRoleAdmin, roles[1].Key)
 	assert.Equal(t, BuiltInRoleBot, roles[2].Key)
 	assert.True(t, Can(4, common.RoleBotUser, LogsReadRedacted))
+	assert.True(t, Can(4, common.RoleBotUser, TopUpsVerify))
+	assert.False(t, Can(3, common.RoleCommonUser, TopUpsVerify))
+	assert.False(t, Can(2, common.RoleAdminUser, TopUpsVerify))
 	assert.False(t, Can(4, common.RoleBotUser, ChannelRead))
 	assert.False(t, Can(3, common.RoleCommonUser, LogsReadRedacted))
 
@@ -119,7 +122,8 @@ func TestSetUserPermissionsStoresOnlyOverrides(t *testing.T) {
 			ActionSensitiveWrite: true,
 			ActionSecretView:     false,
 		},
-		"logs": {"read_redacted": false},
+		"logs":   {"read_redacted": false},
+		"topups": {"verify": false},
 	}, ExplicitUserPermissions(42))
 	assert.Equal(t, PermissionsMap{
 		ResourceChannel: {
@@ -148,7 +152,8 @@ func TestSetUserPermissionsStoresOnlyOverrides(t *testing.T) {
 			ActionSensitiveWrite: false,
 			ActionSecretView:     false,
 		},
-		"logs": {"read_redacted": false},
+		"logs":   {"read_redacted": false},
+		"topups": {"verify": false},
 	}, ExplicitUserPermissions(42))
 	assert.Empty(t, ExplicitUserOverrides(42))
 }

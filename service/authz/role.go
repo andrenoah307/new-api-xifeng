@@ -35,7 +35,7 @@ var builtInRoles = []RoleSpec{
 		Sort:        10,
 	},
 	{
-		Key: BuiltInRoleBot, Name: "Bot", Description: "System-token access to redacted usage logs",
+		Key: BuiltInRoleBot, Name: "Bot", Description: "System-token access to redacted usage logs and top-up verification",
 		BuiltIn: true, Sort: 20,
 	},
 }

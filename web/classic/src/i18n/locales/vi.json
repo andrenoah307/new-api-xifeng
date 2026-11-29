@@ -5889,6 +5889,9 @@
     "Update {{count}} tickets to {{status}}? Closing refund tickets cancels pending refunds.": "Đổi {{count}} phiếu sang {{status}}? Đóng phiếu hoàn tiền sẽ hủy khoản hoàn tiền đang chờ duyệt.",
     "Ticket status updated": "Đã cập nhật trạng thái phiếu",
     "Clear selection": "Bỏ chọn",
-    "Confirm Batch Update": "Xác nhận cập nhật hàng loạt"
+    "Confirm Batch Update": "Xác nhận cập nhật hàng loạt",
+    "Top-ups": "Đơn nạp tiền",
+    "Verify top-up payment": "Xác minh thanh toán",
+    "Check only whether a top-up order exists and is paid.": "Chỉ kiểm tra đơn nạp tiền có tồn tại và đã thanh toán hay chưa."
   }
 }

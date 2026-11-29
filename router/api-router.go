@@ -3,6 +3,7 @@ package router
 import (
 	"github.com/QuantumNous/new-api/controller"
 	"github.com/QuantumNous/new-api/middleware"
+	"github.com/QuantumNous/new-api/service/authz"
 
 	// Import oauth package to register providers via init()
 	_ "github.com/QuantumNous/new-api/oauth"
@@ -23,6 +24,7 @@ func SetApiRouter(router *gin.Engine) {
 		apiRouter.GET("/setup", controller.GetSetup)
 		apiRouter.POST("/setup", anonymousRequestBodyLimit, controller.PostSetup)
 		apiRouter.GET("/status", controller.GetStatus)
+		apiRouter.GET("/bot/topup/verify", middleware.BotSystemTokenAuth(authz.TopUpsVerify), middleware.LogQueryRateLimit(), controller.VerifyBotTopUp)
 		// UserAuth keeps this diagnostic read path separate from AdminAuth; the
 		// handler filters group candidates again for non-admin users.
 		apiRouter.GET("/rate_limit/capacity", middleware.UserAuth(), middleware.RateLimitCapacityGate(), controller.GetRateLimitCapacity)
@@ -456,7 +458,7 @@ func SetApiRouter(router *gin.Engine) {
 		}
 		logRoute := apiRouter.Group("/log")
 		logRoute.GET("/", middleware.AdminAuth(), middleware.LogQueryRateLimit(), controller.GetAllLogs)
-		logRoute.GET("/bot", middleware.BotSystemTokenAuth(), middleware.LogQueryRateLimit(), controller.GetBotLogs)
+		logRoute.GET("/bot", middleware.BotSystemTokenAuth(authz.LogsReadRedacted), middleware.LogQueryRateLimit(), controller.GetBotLogs)
 		logRoute.GET("/finance/stat", middleware.AdminAuth(), middleware.LogQueryRateLimit(), controller.GetChannelFinanceStats)
 		logRoute.GET("/self/finance/stat", middleware.UserAuth(), middleware.LogQueryRateLimit(), controller.GetPersonalFinanceStats)
 		logRoute.GET("/finance/tasks", middleware.UserAuth(), controller.GetFinanceTasks)

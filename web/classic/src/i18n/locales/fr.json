@@ -5379,6 +5379,9 @@
     "Update {{count}} tickets to {{status}}? Closing refund tickets cancels pending refunds.": "Passer {{count}} tickets à « {{status}} » ? Fermer un ticket de remboursement annule le remboursement en attente.",
     "Ticket status updated": "État des tickets mis à jour",
     "Clear selection": "Effacer la sélection",
-    "Confirm Batch Update": "Confirmer la mise à jour groupée"
+    "Confirm Batch Update": "Confirmer la mise à jour groupée",
+    "Top-ups": "Recharges",
+    "Verify top-up payment": "Vérifier le paiement",
+    "Check only whether a top-up order exists and is paid.": "Vérifier uniquement si une commande de recharge existe et est payée."
   }
 }

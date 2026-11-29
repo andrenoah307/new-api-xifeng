@@ -13,7 +13,7 @@ import (
 )
 
 // BotSystemTokenAuth never consults session cookies or relay API tokens.
-func BotSystemTokenAuth() gin.HandlerFunc {
+func BotSystemTokenAuth(permission authz.Permission) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		c.Header("Cache-Control", "no-store")
 		parts := strings.Fields(c.GetHeader("Authorization"))
@@ -31,7 +31,7 @@ func BotSystemTokenAuth() gin.HandlerFunc {
 			return
 		}
 		id, idErr := strconv.Atoi(c.GetHeader("New-Api-User"))
-		if idErr != nil || id != user.Id || user.Status != common.UserStatusEnabled || user.Role != common.RoleBotUser || !authz.Can(user.Id, user.Role, authz.LogsReadRedacted) {
+		if idErr != nil || id != user.Id || user.Status != common.UserStatusEnabled || user.Role != common.RoleBotUser || !authz.Can(user.Id, user.Role, permission) {
 			c.AbortWithStatusJSON(http.StatusForbidden, gin.H{"success": false, "message": common.TranslateMessage(c, i18n.MsgAuthInsufficientPrivilege)})
 			return
 		}

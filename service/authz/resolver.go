@@ -10,7 +10,7 @@ import (
 // the subject's role baselines applies.
 func Can(userID int, systemRole int, permission Permission) bool {
 	// A former admin may retain per-user overrides after changing roles.
-	if systemRole == common.RoleBotUser && permission != LogsReadRedacted {
+	if systemRole == common.RoleBotUser && permission != LogsReadRedacted && permission != TopUpsVerify {
 		return false
 	}
 	roles := resolveSubjectRoles(userID, systemRole)

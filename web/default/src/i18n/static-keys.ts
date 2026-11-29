@@ -20,6 +20,9 @@ For commercial licensing, please contact support@quantumnous.com
 // These cover dynamic labels (e.g. constants, configs) that are passed into t at runtime.
 export const STATIC_I18N_KEYS = [
   'Bot',
+  'Top-ups',
+  'Verify top-up payment',
+  'Check only whether a top-up order exists and is paid.',
   'Read redacted usage logs',
   "Read ordinary users' usage logs with a bot system access token.",
   'Read redacted usage logs via system access token',
