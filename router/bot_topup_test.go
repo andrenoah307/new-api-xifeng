@@ -24,14 +24,14 @@ func TestBotTopUpVerification(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	db := setupMonitoringRouterTestDB(t)
 	require.NoError(t, i18n.Init())
-	require.NoError(t, db.AutoMigrate(&model.TopUp{}, &model.CasbinRule{}, &model.AuthzRole{}))
+	require.NoError(t, db.AutoMigrate(&model.TopUp{}, &model.Option{}, &model.CasbinRule{}, &model.AuthzRole{}))
 	oldMaster, oldGlobal, oldLimit := common.IsMasterNode, common.GlobalApiRateLimitEnable, common.LogQueryRateLimitEnable
 	common.IsMasterNode, common.GlobalApiRateLimitEnable, common.LogQueryRateLimitEnable = true, false, false
 	t.Cleanup(func() {
 		common.IsMasterNode, common.GlobalApiRateLimitEnable, common.LogQueryRateLimitEnable = oldMaster, oldGlobal, oldLimit
 	})
 	require.NoError(t, authz.Init(db))
-	for _, role := range []int{1, 2, 5, 10, 100} {
+	for _, role := range []int{1, 2, common.RoleFinanceUser, 5, 10, 100} {
 		key := fmt.Sprintf("verify-key-%d", role)
 		require.NoError(t, db.Create(&model.User{Id: role, Username: key, AffCode: key, AccessToken: &key, Role: role, Status: common.UserStatusEnabled}).Error)
 	}
@@ -96,7 +96,7 @@ func TestBotTopUpVerification(t *testing.T) {
 			}
 		})
 	}
-	for _, role := range []int{1, 5, 10, 100} {
+	for _, role := range []int{1, common.RoleFinanceUser, 5, 10, 100} {
 		req := httptest.NewRequest(http.MethodGet, "/api/bot/topup/verify?trade_no=Order-success", nil)
 		req.Header.Set("Authorization", fmt.Sprintf("Bearer verify-key-%d", role))
 		req.Header.Set("New-Api-User", fmt.Sprint(role))
