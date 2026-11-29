@@ -5958,9 +5958,6 @@
     "Ticket status updated": "工单状态已更新",
     "Clear selection": "清空选择",
     "Confirm Batch Update": "确认批量更新",
-    "Top-ups": "充值订单",
-    "Verify top-up payment": "核验充值支付",
-    "Check only whether a top-up order exists and is paid.": "仅查询充值订单是否存在及是否已支付。",
     "Mark as read": "设为已读",
     "Tickets marked as read": "工单已设为已读",
     "Mark {{count}} selected tickets as read for the team?": "将选中的 {{count}} 个工单设为团队已读？",
@@ -6012,6 +6009,9 @@
     "Next attempt": "下次尝试时间",
     "Queued": "排队中",
     "SMTP retry scheduled": "已安排邮件发送重试",
-    "Ticket subject must not exceed 50 characters": "工单标题不能超过 50 个字符"
+    "Ticket subject must not exceed 50 characters": "工单标题不能超过 50 个字符",
+    "Top-ups": "充值订单",
+    "Verify top-up payment": "核验充值支付",
+    "Check only whether a top-up order exists and is paid.": "仅查询充值订单是否存在及是否已支付。"
   }
 }
