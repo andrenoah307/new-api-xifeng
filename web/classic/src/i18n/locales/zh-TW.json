@@ -5795,9 +5795,6 @@
     "Ticket status updated": "工單狀態已更新",
     "Clear selection": "清空選擇",
     "Confirm Batch Update": "確認批次更新",
-    "Top-ups": "儲值訂單",
-    "Verify top-up payment": "核驗儲值付款",
-    "Check only whether a top-up order exists and is paid.": "僅查詢儲值訂單是否存在及是否已付款。",
     "Mark as read": "設為已讀",
     "Tickets marked as read": "工單已設為已讀",
     "Mark {{count}} selected tickets as read for the team?": "將選取的 {{count}} 個工單設為團隊已讀？",
@@ -5849,6 +5846,9 @@
     "Next attempt": "下次嘗試時間",
     "Queued": "排隊中",
     "SMTP retry scheduled": "已安排郵件寄送重試",
-    "Ticket subject must not exceed 50 characters": "工單標題不能超過 50 個字元"
+    "Ticket subject must not exceed 50 characters": "工單標題不能超過 50 個字元",
+    "Top-ups": "儲值訂單",
+    "Verify top-up payment": "核驗儲值付款",
+    "Check only whether a top-up order exists and is paid.": "僅查詢儲值訂單是否存在及是否已付款。"
   }
 }

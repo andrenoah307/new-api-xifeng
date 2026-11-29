@@ -6042,9 +6042,6 @@
     "Ticket status updated": "Ticket status updated",
     "Clear selection": "Clear selection",
     "Confirm Batch Update": "Confirm Batch Update",
-    "Top-ups": "Top-ups",
-    "Verify top-up payment": "Verify top-up payment",
-    "Check only whether a top-up order exists and is paid.": "Check only whether a top-up order exists and is paid.",
     "Mark as read": "Mark as read",
     "Tickets marked as read": "Tickets marked as read",
     "Mark {{count}} selected tickets as read for the team?": "Mark {{count}} selected tickets as read for the team?",
@@ -6096,6 +6093,9 @@
     "Next attempt": "Next attempt",
     "Queued": "Queued",
     "SMTP retry scheduled": "SMTP retry scheduled",
-    "Ticket subject must not exceed 50 characters": "Ticket subject must not exceed 50 characters"
+    "Ticket subject must not exceed 50 characters": "Ticket subject must not exceed 50 characters",
+    "Top-ups": "Top-ups",
+    "Verify top-up payment": "Verify top-up payment",
+    "Check only whether a top-up order exists and is paid.": "Check only whether a top-up order exists and is paid."
   }
 }

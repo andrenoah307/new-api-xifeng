@@ -6326,9 +6326,6 @@
     "Ticket status updated": "Đã cập nhật trạng thái phiếu",
     "Clear selection": "Bỏ chọn",
     "Confirm Batch Update": "Xác nhận cập nhật hàng loạt",
-    "Top-ups": "Đơn nạp tiền",
-    "Verify top-up payment": "Xác minh thanh toán",
-    "Check only whether a top-up order exists and is paid.": "Chỉ kiểm tra đơn nạp tiền có tồn tại và đã thanh toán hay chưa.",
     "Mark as read": "Đánh dấu đã đọc",
     "Tickets marked as read": "Đã đánh dấu yêu cầu là đã đọc",
     "Mark {{count}} selected tickets as read for the team?": "Đánh dấu {{count}} yêu cầu đã chọn là đã đọc cho cả nhóm?",
@@ -6380,6 +6377,9 @@
     "Next attempt": "Lần thử tiếp theo",
     "Queued": "Đang chờ",
     "SMTP retry scheduled": "Đã lên lịch gửi lại email",
-    "Ticket subject must not exceed 50 characters": "Tiêu đề yêu cầu không được vượt quá 50 ký tự"
+    "Ticket subject must not exceed 50 characters": "Tiêu đề yêu cầu không được vượt quá 50 ký tự",
+    "Top-ups": "Đơn nạp tiền",
+    "Verify top-up payment": "Xác minh thanh toán",
+    "Check only whether a top-up order exists and is paid.": "Chỉ kiểm tra đơn nạp tiền có tồn tại và đã thanh toán hay chưa."
   }
 }
