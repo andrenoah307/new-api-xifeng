@@ -1,6 +1,8 @@
 package common
 
 import (
+	"strings"
+
 	apicommon "github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/dto"
 	"github.com/QuantumNous/new-api/setting/reasoning"
@@ -110,11 +112,17 @@ func ResolveOpenAIChatThinkingForLog(request *dto.GeneralOpenAIRequest) (effort 
 }
 
 // ResolveGeminiThinkingForLog extracts Gemini's request-side thinking config.
-func ResolveGeminiThinkingForLog(genConfig *dto.GeminiChatGenerationConfig) (budget *int, thinkingType string) {
+func ResolveGeminiThinkingForLog(genConfig *dto.GeminiChatGenerationConfig) (budget *int, effort string) {
 	if genConfig == nil || genConfig.ThinkingConfig == nil {
 		return nil, ""
 	}
-	return genConfig.ThinkingConfig.ThinkingBudget, genConfig.ThinkingConfig.ThinkingLevel
+	effort = genConfig.ThinkingConfig.ThinkingLevel
+	// Normalize log metadata only; preserve unknown levels and the wire value.
+	switch canonical := strings.ToLower(strings.TrimSpace(effort)); canonical {
+	case "", "none", "minimal", "low", "medium", "high", "xhigh", "max":
+		effort = canonical
+	}
+	return genConfig.ThinkingConfig.ThinkingBudget, effort
 }
 
 // ResolveOpenAIReasoningEffortForPassthrough 在「透传请求体」跳过 ConvertOpenAIRequest 时，

@@ -478,6 +478,9 @@ func GenRelayInfoGemini(c *gin.Context, request dto.Request) *RelayInfo {
 	info := genBaseRelayInfo(c, request)
 	info.RelayFormat = types.RelayFormatGemini
 	info.ShouldIncludeUsage = false
+	if req, ok := request.(*dto.GeminiChatRequest); ok && req != nil {
+		info.ThinkingBudget, info.ReasoningEffort = ResolveGeminiThinkingForLog(&req.GenerationConfig)
+	}
 
 	return info
 }

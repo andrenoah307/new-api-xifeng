@@ -137,9 +137,11 @@ func GeminiHelper(c *gin.Context, info *relaycommon.RelayInfo) (newAPIError *typ
 			request.SystemInstructions = nil
 		}
 	}
-	logBudget, logThinkingType := relaycommon.ResolveGeminiThinkingForLog(&request.GenerationConfig)
+	logBudget, logEffort := relaycommon.ResolveGeminiThinkingForLog(&request.GenerationConfig)
 	info.ThinkingBudget = logBudget
-	info.ThinkingType = logThinkingType
+	if logEffort != "" {
+		info.ReasoningEffort = logEffort
+	}
 
 	var requestBody io.Reader
 	if model_setting.GetGlobalSettings().PassThroughRequestEnabled || info.ChannelSetting.PassThroughBodyEnabled {

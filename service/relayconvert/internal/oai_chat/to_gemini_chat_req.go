@@ -151,6 +151,15 @@ func OpenAIChatRequestToGeminiGenerateContent(c *gin.Context, textRequest dto.Ge
 	if !adaptorWithExtraBody {
 		sharedgemini.ApplyThinkingConfig(&geminiRequest, info, textRequest)
 	}
+	if info != nil {
+		budget, effort := relaycommon.ResolveGeminiThinkingForLog(&geminiRequest.GenerationConfig)
+		if budget != nil {
+			info.ThinkingBudget = budget
+		}
+		if effort != "" {
+			info.ReasoningEffort = effort
+		}
+	}
 
 	safetySettings := make([]dto.GeminiChatSafetySettings, 0, len(sharedgemini.SafetySettingCategories))
 	for _, category := range sharedgemini.SafetySettingCategories {
