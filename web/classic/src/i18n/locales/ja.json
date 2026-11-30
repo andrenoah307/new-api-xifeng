@@ -5849,6 +5849,7 @@
     "Next attempt": "次回試行日時",
     "Queued": "待機中",
     "SMTP retry scheduled": "メール送信の再試行を予約済み",
-    "Ticket subject must not exceed 50 characters": "チケットの件名は50文字以内にしてください"
+    "Ticket subject must not exceed 50 characters": "チケットの件名は50文字以内にしてください",
+    "The requested amount is limited to your current available wallet balance. If you chose an invoice when topping up, taxes will be calculated and refunded by the system. The final amount is subject to the actual amount received.": "申請額は現在のウォレットの利用可能残高が上限です。チャージ時に請求書の発行を選択した場合、税額はシステムで計算したうえで返金されます。最終的な金額は実際の着金額をご確認ください。"
   }
 }

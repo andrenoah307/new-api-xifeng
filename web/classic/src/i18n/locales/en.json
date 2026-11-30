@@ -6108,6 +6108,7 @@
     "Next attempt": "Next attempt",
     "Queued": "Queued",
     "SMTP retry scheduled": "SMTP retry scheduled",
-    "Ticket subject must not exceed 50 characters": "Ticket subject must not exceed 50 characters"
+    "Ticket subject must not exceed 50 characters": "Ticket subject must not exceed 50 characters",
+    "The requested amount is limited to your current available wallet balance. If you chose an invoice when topping up, taxes will be calculated and refunded by the system. The final amount is subject to the actual amount received.": "The requested amount is limited to your current available wallet balance. If you chose an invoice when topping up, taxes will be calculated and refunded by the system. The final amount is subject to the actual amount received."
   }
 }

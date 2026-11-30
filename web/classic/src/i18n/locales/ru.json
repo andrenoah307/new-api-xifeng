@@ -5903,6 +5903,7 @@
     "Next attempt": "Следующая попытка",
     "Queued": "В очереди",
     "SMTP retry scheduled": "Повторная отправка запланирована",
-    "Ticket subject must not exceed 50 characters": "Тема обращения не должна превышать 50 символов"
+    "Ticket subject must not exceed 50 characters": "Тема обращения не должна превышать 50 символов",
+    "The requested amount is limited to your current available wallet balance. If you chose an invoice when topping up, taxes will be calculated and refunded by the system. The final amount is subject to the actual amount received.": "Запрашиваемая сумма ограничена текущим доступным балансом кошелька. Если при пополнении вы выбрали выставление счёта-фактуры, система рассчитает и вернёт налоги. Окончательная сумма определяется фактически полученными средствами."
   }
 }

@@ -470,7 +470,9 @@ export function CreateTicketDialog({
                     {t(
                       'The requested amount is frozen on submission. Cancellation or rejection releases the frozen amount. Reissued invoices can only be VAT ordinary invoices at 6%; the title, tax number and email are copied from the original invoice.'
                     )}{' '}
-                    {t('Requested quota is not the final cash refund amount.')}
+                    {t(
+                      'The requested amount is limited to your current available wallet balance. If you chose an invoice when topping up, taxes will be calculated and refunded by the system. The final amount is subject to the actual amount received.'
+                    )}
                   </AlertDescription>
                 </Alert>
               )}

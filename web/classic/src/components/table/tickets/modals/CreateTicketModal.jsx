@@ -457,7 +457,9 @@ const CreateTicketModal = ({ visible, onClose, onSuccess, t }) => {
                     )}
                   </p>
                   <p>
-                    {t('Requested quota is not the final cash refund amount.')}
+                    {t(
+                      'The requested amount is limited to your current available wallet balance. If you chose an invoice when topping up, taxes will be calculated and refunded by the system. The final amount is subject to the actual amount received.',
+                    )}
                   </p>
                   <p>
                     {t('Non-refundable balance')}:{' '}

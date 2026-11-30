@@ -5882,6 +5882,7 @@
     "Next attempt": "Prochaine tentative",
     "Queued": "En attente",
     "SMTP retry scheduled": "Nouvelle tentative d’envoi programmée",
-    "Ticket subject must not exceed 50 characters": "Le titre du ticket ne doit pas dépasser 50 caractères"
+    "Ticket subject must not exceed 50 characters": "Le titre du ticket ne doit pas dépasser 50 caractères",
+    "The requested amount is limited to your current available wallet balance. If you chose an invoice when topping up, taxes will be calculated and refunded by the system. The final amount is subject to the actual amount received.": "Le montant demandé est limité au solde actuellement disponible dans votre portefeuille. Si vous avez choisi une facture lors de la recharge, les taxes seront calculées et remboursées par le système. Le montant définitif correspond au montant effectivement reçu."
   }
 }
