@@ -14,14 +14,14 @@ func reserveRefundOrdersTx(tx *gorm.DB, refund *TicketRefund) error {
 	var rows []RefundOrderAllocation
 	var gifts int64
 	if refund.FinanceVersion == 2 {
+		// Application-balance calculation preserves noncash credits. Both methods
+		// return the requested paid quota, so the configured gift recovery is the
+		// larger verified wallet obligation until a method is explicitly chosen.
 		plan, err := buildRefundInvoiceExportTx(tx, refund, 0, true, nil)
 		if err != nil {
 			return deferRefundOrderReservationTx(tx, refund, err)
 		}
-		gifts = plan.RefundGiftQuota
-		for _, p := range plan.Payments {
-			rows = append(rows, RefundOrderAllocation{RefundTicketID: refund.TicketId, UserID: refund.UserId, TopUpID: p.OrderID, TradeNo: p.TradeNo, OriginalQuota: p.OriginalQuota, RefundQuota: p.RefundQuota, OriginalPaidCents: p.PaidCents, RefundCents: p.RefundCents, OriginalTaxCents: p.OriginalTaxCents, RefundTaxCents: p.RefundTaxCents, GiftPolicyVersion: p.GiftPolicyVersion, OriginalGiftQuota: p.OriginalGiftQuota, RefundGiftQuota: p.RefundGiftQuota, UsedQuota: p.UsedQuota, UsedInvoiceCents: p.UsedCents})
-		}
+		return holdRefundExportTx(tx, refund, plan)
 	} else {
 		plan, err := quoteRefundFinanceTx(tx, refund.UserId, refund.RefundQuota, refund.TicketId)
 		if err != nil {
@@ -29,6 +29,19 @@ func reserveRefundOrdersTx(tx *gorm.DB, refund *TicketRefund) error {
 		}
 		rows, gifts = plan.Allocations, plan.RefundGiftQuota
 	}
+	return applyRefundOrderHoldTx(tx, refund, rows, gifts)
+}
+
+func holdRefundExportTx(tx *gorm.DB, refund *TicketRefund, plan *RefundExportData) error {
+	var rows []RefundOrderAllocation
+	for _, p := range plan.Payments {
+		rows = append(rows, RefundOrderAllocation{RefundTicketID: refund.TicketId, UserID: refund.UserId, TopUpID: p.OrderID, TradeNo: p.TradeNo, OriginalQuota: p.OriginalQuota, RefundQuota: p.RefundQuota, OriginalPaidCents: p.PaidCents, RefundCents: p.RefundCents, OriginalTaxCents: p.OriginalTaxCents, RefundTaxCents: p.RefundTaxCents, GiftPolicyVersion: p.GiftPolicyVersion, OriginalGiftQuota: p.OriginalGiftQuota, RefundGiftQuota: p.RefundGiftQuota, UsedQuota: p.UsedQuota, UsedInvoiceCents: p.UsedCents})
+	}
+	return applyRefundOrderHoldTx(tx, refund, rows, plan.RefundGiftQuota)
+}
+
+// Install one order plan, never a union of alternative allocations.
+func applyRefundOrderHoldTx(tx *gorm.DB, refund *TicketRefund, rows []RefundOrderAllocation, gifts int64) error {
 	var paid int64
 	for i := range rows {
 		row := &rows[i]
@@ -38,11 +51,11 @@ func reserveRefundOrdersTx(tx *gorm.DB, refund *TicketRefund) error {
 		paid += row.RefundQuota
 		row.RefundTicketID, row.Status = refund.TicketId, "held"
 	}
-	if paid != int64(refund.RefundQuota) || gifts < 0 || gifts > math.MaxInt64-paid || len(rows) == 0 {
+	if paid != int64(refund.RefundQuota) || gifts < 0 || gifts > math.MaxInt64-paid || paid+gifts > int64(math.MaxInt) || len(rows) == 0 {
 		return ErrRefundFinanceReview
 	}
-	if gifts > 0 {
-		if err := applyRefundWalletDeltaTx(tx, refund.UserId, -int(gifts)); err != nil {
+	if delta := refund.FrozenQuota - int(paid+gifts); delta != 0 {
+		if err := applyRefundWalletDeltaTx(tx, refund.UserId, delta); err != nil {
 			return err
 		}
 	}

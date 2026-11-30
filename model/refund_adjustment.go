@@ -84,7 +84,7 @@ type RefundAdjustmentInput struct {
 }
 
 func buildRefundAdjustmentTx(tx *gorm.DB, refund *TicketRefund, owner *User, basis string) (*RefundAdjustmentPlan, error) {
-	if refund.RefundStatus != RefundStatusPending || refund.FinanceVersion != 2 || refund.RefundQuota <= 0 || refund.FrozenQuota != refund.RefundQuota || refund.RefundGiftQuota != 0 || owner.UsedQuota < 0 {
+	if refund.RefundStatus != RefundStatusPending || refund.FinanceVersion != 2 || refund.RefundQuota <= 0 || !refund.hasValidRefundHold() || owner.UsedQuota < 0 {
 		return nil, ErrRefundAdjustment
 	}
 	var otherPending int64
@@ -111,10 +111,14 @@ func buildRefundAdjustmentTx(tx *gorm.DB, refund *TicketRefund, owner *User, bas
 	if basis == RefundBasisApplicationBalance {
 		debit = 0
 	}
-	if err != nil || debit < 0 || int64(owner.Quota) < math.MinInt64+debit {
+	if err != nil || debit < 0 || debit > int64(math.MaxInt) || int64(owner.Quota) < int64(math.MinInt)+debit {
 		return nil, ErrRefundAdjustment
 	}
-	after := int64(owner.Quota) - debit
+	// Preview replacing the current gift reservation, not charging it twice.
+	if int64(owner.Quota) > math.MaxInt64-refund.RefundGiftQuota {
+		return nil, ErrRefundAdjustment
+	}
+	after := int64(owner.Quota) + refund.RefundGiftQuota - debit
 	if after < int64(math.MinInt) || after > int64(math.MaxInt) {
 		return nil, ErrRefundAdjustment
 	}
@@ -164,6 +168,8 @@ func buildRefundAdjustmentTx(tx *gorm.DB, refund *TicketRefund, owner *User, bas
 	}
 	calculationRefund := *refund
 	calculationRefund.CalculationBasis = basis
+	calculationRefund.OrderReservationVersion = 0
+	calculationRefund.RefundGiftQuota, calculationRefund.FrozenQuota = 0, refund.RefundQuota
 	plan.Calculation, err = buildRefundInvoiceExportTx(tx, &calculationRefund, 0, false, &plan.afterQuota)
 	if err != nil {
 		var diagnostic *RefundCalculationError
@@ -174,8 +180,14 @@ func buildRefundAdjustmentTx(tx *gorm.DB, refund *TicketRefund, owner *User, bas
 			return nil, err
 		}
 	}
-	if plan.Calculation != nil && plan.Calculation.RefundGiftQuota != 0 {
-		return nil, ErrRefundAdjustment
+	if plan.Calculation != nil {
+		gifts := plan.Calculation.RefundGiftQuota
+		if gifts < 0 || after < math.MinInt64+gifts || after-gifts < int64(math.MinInt) {
+			return nil, ErrRefundAdjustment
+		}
+		after -= gifts
+		plan.afterQuota = int(after)
+		plan.BalanceAfter = decimal.NewFromInt(after).Div(unit).String()
 	}
 	if plan.Calculation != nil && plan.Calculation.ApplicationBalance != nil {
 		plan.ApplicationBalance = plan.Calculation.ApplicationBalance
@@ -189,7 +201,7 @@ func buildRefundAdjustmentTx(tx *gorm.DB, refund *TicketRefund, owner *User, bas
 		covered := decimal.NewFromInt(originalRefundReferralQuota(owner)).Div(unit)
 		plan.RequiresNegativeConfirmation = plan.RequiresNegativeConfirmation || cash.Add(covered).IsNegative()
 	}
-	if debit == 0 && len(liabilities) == 0 && basis != RefundBasisApplicationBalance {
+	if debit == 0 && len(liabilities) == 0 && basis != RefundBasisApplicationBalance && refund.OrderReservationVersion != 1 {
 		plan.Blocker = "no_adjustment"
 	}
 	plan.CanApply = plan.Blocker == ""
@@ -339,7 +351,7 @@ func ManageRefundAdjustment(ticketID, actorID int, input *RefundAdjustmentInput,
 				remark = owner.Remark
 			}
 			updated := tx.Model(&User{}).Where("id = ? AND quota = ? AND used_quota = ?", owner.Id, owner.Quota, owner.UsedQuota).
-				Updates(map[string]interface{}{"quota": result.afterQuota, "remark": remark})
+				Updates(map[string]interface{}{"quota": owner.Quota - int(result.debitQuota), "remark": remark})
 			if updated.Error != nil {
 				return updated.Error
 			}
@@ -359,12 +371,27 @@ func ManageRefundAdjustment(ticketID, actorID int, input *RefundAdjustmentInput,
 		if err := verifyRefundLiabilitiesTx(tx, owner.Id); err != nil {
 			return err
 		}
+		// The chosen method atomically replaces the provisional order plan. Return
+		// old gifts before recomputing, then reserve exactly the reviewed new plan.
+		if err := applyRefundWalletDeltaTx(tx, owner.Id, int(refund.RefundGiftQuota)); err != nil {
+			return err
+		}
+		if err := tx.Where("refund_ticket_id = ? AND status IN ?", ticketID, []string{"held", "reserved"}).Delete(&RefundOrderAllocation{}).Error; err != nil {
+			return err
+		}
+		refund.OrderReservationVersion, refund.RefundGiftQuota, refund.FrozenQuota = 0, 0, refund.RefundQuota
+		if err := tx.Model(&refund).Updates(map[string]any{"order_reservation_version": 0, "refund_gift_quota": 0, "frozen_quota": refund.FrozenQuota}).Error; err != nil {
+			return err
+		}
 		saved, err := saveRefundInvoiceExportTx(tx, &refund, actorID)
 		if err != nil {
 			return err
 		}
 		if !reflect.DeepEqual(saved, result.Calculation) {
 			return ErrFinanceRevision
+		}
+		if err := holdRefundExportTx(tx, &refund, saved); err != nil {
+			return err
 		}
 		result.Applied, result.ActorID, result.AppliedAt, result.Reason = true, actorID, common.GetTimestamp(), input.Reason
 		result.CalculationMethod = input.CalculationMethod
