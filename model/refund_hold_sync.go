@@ -32,7 +32,7 @@ func SynchronizeRefundHold(ticketID int) error {
 		if refund.RefundStatus != RefundStatusPending {
 			return nil
 		}
-		if refund.RefundQuota <= 0 || refund.FrozenQuota < 0 || refund.RefundGiftQuota < 0 || refund.RefundGiftQuota > math.MaxInt64-int64(refund.RefundQuota) || (!refund.SettlementVerified && refund.RefundGiftQuota != 0) {
+		if refund.RefundQuota <= 0 || refund.FrozenQuota < 0 || refund.RefundGiftQuota < 0 || refund.RefundGiftQuota > math.MaxInt64-int64(refund.RefundQuota) || (!refund.SettlementVerified && refund.RefundGiftQuota != 0 && refund.OrderReservationVersion != 1) {
 			return ErrRefundFinanceReview
 		}
 		previous, target = refund.FrozenQuota, refund.RefundQuota+int(refund.RefundGiftQuota)

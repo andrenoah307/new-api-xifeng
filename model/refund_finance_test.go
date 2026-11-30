@@ -100,7 +100,8 @@ func TestRefundWaitingReservesWalletAndBlocksEveryApprovalMode(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, 5000, refund.FrozenQuota)
 	assert.Zero(t, refund.RefundCashCents)
-	assert.Empty(t, refund.Finance.Allocations)
+	require.Len(t, refund.Finance.Allocations, 1)
+	assert.Equal(t, "held", refund.Finance.Allocations[0].Status)
 	assert.Empty(t, refund.Finance.InvoiceCorrections)
 	require.NoError(t, DecreaseUserQuota(f.user.Id, 1000, true))
 	for _, actor := range []int{f.admin.Id, f.root.Id} {

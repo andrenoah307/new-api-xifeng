@@ -375,6 +375,17 @@ func SaveRefundInvoiceExport(ticketID, actorID int) (*RefundExportData, error) {
 		if refund.RefundStatus != RefundStatusPending && refund.RefundStatus != RefundStatusRefunded {
 			return ErrTicketRefundNotPending
 		}
+		if refund.OrderReservationVersion == -1 {
+			if err := verifyRefundLiabilitiesTx(tx, refund.UserId); err != nil {
+				return err
+			}
+			if err := reserveRefundOrdersTx(tx, &refund); err != nil {
+				return err
+			}
+			if refund.OrderReservationVersion != 1 {
+				return ErrRefundFinanceReview
+			}
+		}
 		var err error
 		result, err = saveRefundInvoiceExportTx(tx, &refund, actorID)
 		if err != nil {
@@ -390,6 +401,8 @@ func SaveRefundInvoiceExport(ticketID, actorID int) (*RefundExportData, error) {
 	if err != nil {
 		return nil, err
 	}
+	// Establishing a previously unresolved order hold can also freeze gift credits.
+	_ = InvalidateUserCache(identity.UserId)
 	RecordLogWithAdminInfo(identity.UserId, LogTypeManage, fmt.Sprintf("Refund #%d invoice export recalculated", ticketID), map[string]interface{}{"admin_id": actorID, "refund_cash_cents": result.CashCents})
 	return result, nil
 }
@@ -598,7 +611,56 @@ func buildRefundInvoiceExportTx(tx *gorm.DB, refund *TicketRefund, actorID int, 
 	requested := int64(refund.RefundQuota)
 	var applicationBalance *RefundApplicationBalance
 	overdraftOwner := &owner
-	if refund.CalculationBasis == RefundBasisApplicationBalance {
+	if refund.OrderReservationVersion == 1 {
+		rows, err := refundReservedOrdersTx(tx, refund)
+		if err != nil {
+			return nil, err
+		}
+		lots, err = projectRefundCreditLots(int64(owner.UsedQuota)+feeQuota, orders, append(previousAllocations, rows...))
+		if err != nil {
+			return nil, err
+		}
+		result = &RefundExportData{PaidQuota: int64(refund.RefundQuota), RefundGiftQuota: refund.RefundGiftQuota, Payments: []RefundExportPayment{}, Invoices: []RefundExportInvoice{}}
+		var snapshot RefundExportData
+		if saved.ID != 0 {
+			if err := common.UnmarshalJsonStr(saved.DataJSON, &snapshot); err != nil {
+				return nil, err
+			}
+			result.GiftRecoveryPolicy, result.ApplicationBalance, result.Overdraft = snapshot.GiftRecoveryPolicy, snapshot.ApplicationBalance, snapshot.Overdraft
+		}
+		unreservedLots, err := projectRefundCreditLots(int64(owner.UsedQuota)+feeQuota, orders, previousAllocations)
+		if err != nil {
+			return nil, err
+		}
+		if refund.CalculationBasis == RefundBasisApplicationBalance {
+			unreservedLots, applicationBalance, overdraftOwner, err = applicationRefundLotsTx(tx, refund, &owner, orders, previousAllocations, int64(owner.UsedQuota)+feeQuota)
+			if err != nil {
+				return nil, err
+			}
+		}
+		overdraft, deferred, err := applyRefundConsumptionOverdraft(orders, unreservedLots, refund, overdraftOwner, config.RefundOverdraftLimitCents)
+		if err != nil {
+			return nil, err
+		}
+		result.Overdraft = overdraft
+		for _, row := range rows {
+			lot := lots[row.TopUpID]
+			// The current reservation was skipped by consumption, but is not a prior refund.
+			lot.RefundedPaid -= row.RefundQuota
+			lot.RefundedCash -= row.RefundCents
+			lot.RecoveredGift -= row.RefundGiftQuota
+			lots[row.TopUpID] = lot
+			if row.RefundCents > math.MaxInt64-result.CashCents || row.OriginalQuota <= 0 {
+				return nil, ErrRefundFinanceReview
+			}
+			result.CashCents += row.RefundCents
+			result.Payments = append(result.Payments, RefundExportPayment{OrderID: row.TopUpID, TradeNo: row.TradeNo, PaidCents: row.OriginalPaidCents, OriginalQuota: row.OriginalQuota, RefundQuota: row.RefundQuota, RefundCents: row.RefundCents, OriginalTaxCents: row.OriginalTaxCents, RefundTaxCents: row.RefundTaxCents, GiftPolicyVersion: row.GiftPolicyVersion, OriginalGiftQuota: row.OriginalGiftQuota, RefundGiftQuota: row.RefundGiftQuota, UsedQuota: lot.UsedPaid, UsedCents: refundProportionalCents(row.OriginalPaidCents, lot.UsedPaid, row.OriginalQuota)})
+			payment := &result.Payments[len(result.Payments)-1]
+			payment.DeferredConsumptionQuota = deferred[payment.OrderID]
+			before := payment.PaidCents - lot.RefundedCash - payment.UsedCents
+			payment.Calculation = &RefundPaymentCalculation{PreviouslyRefundedCents: lot.RefundedCash, RemainingBeforeCents: max(int64(0), before), RemainingAfterCents: max(int64(0), before-payment.RefundCents), UsedPercent: decimal.NewFromInt(lot.UsedPaid).Mul(decimal.NewFromInt(100)).Div(decimal.NewFromInt(row.OriginalQuota)).String(), CumulativeRefundPercent: decimal.NewFromInt(lot.RefundedPaid + row.RefundQuota).Mul(decimal.NewFromInt(100)).Div(decimal.NewFromInt(row.OriginalQuota)).String()}
+		}
+	} else if refund.CalculationBasis == RefundBasisApplicationBalance {
 		lots, applicationBalance, overdraftOwner, err = applicationRefundLotsTx(tx, refund, &owner, orders, previousAllocations, int64(owner.UsedQuota)+feeQuota)
 		if err != nil {
 			return nil, err
@@ -611,7 +673,7 @@ func buildRefundInvoiceExportTx(tx *gorm.DB, refund *TicketRefund, actorID int, 
 			return nil, refundCalculationError(err, "allocation_mismatch", refund.TicketId, 0)
 		}
 	}
-	if len(quotaIncludesGift) == 1 && quotaIncludesGift[0] {
+	if result == nil && len(quotaIncludesGift) == 1 && quotaIncludesGift[0] {
 		// An explicit final-balance override includes the gift debit in its total.
 		var available int64
 		for _, lot := range lots {
@@ -641,7 +703,7 @@ func buildRefundInvoiceExportTx(tx *gorm.DB, refund *TicketRefund, actorID int, 
 		if result == nil {
 			return nil, ErrTicketRefundQuotaInvalid
 		}
-	} else {
+	} else if result == nil {
 		overdraft, deferred, err := applyRefundConsumptionOverdraft(orders, lots, refund, overdraftOwner, config.RefundOverdraftLimitCents)
 		if err != nil {
 			return nil, err

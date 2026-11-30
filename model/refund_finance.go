@@ -205,6 +205,30 @@ func quoteRefundFinanceTx(tx *gorm.DB, userID, quota int, excludedTicket ...int)
 	if err != nil {
 		return nil, err
 	}
+	if len(excludedTicket) > 0 {
+		var refund TicketRefund
+		if err := tx.Where("ticket_id = ? AND user_id = ?", excludedTicket[0], userID).First(&refund).Error; err != nil {
+			return nil, err
+		}
+		if refund.OrderReservationVersion == 1 {
+			rows, err := refundReservedOrdersTx(tx, &refund)
+			if err != nil {
+				return nil, err
+			}
+			for _, row := range rows {
+				lot := lots[row.TopUpID]
+				lot.PaidRemaining += row.RefundQuota
+				lot.GiftRemaining += row.RefundGiftQuota
+				lot.RefundedPaid -= row.RefundQuota
+				lot.RefundedCash -= row.RefundCents
+				lot.RecoveredGift -= row.RefundGiftQuota
+				if row.GiftPolicyVersion != 0 {
+					lot.GiftPolicyCash -= row.RefundCents
+				}
+				lots[row.TopUpID] = lot
+			}
+		}
+	}
 	config, err := GetInvoiceTaxConfig(tx)
 	if err != nil {
 		return nil, err
@@ -397,6 +421,11 @@ func ConfirmRefundFinance(userID, ticketID, quota int, token string) (*TicketRef
 		for i := range detail.Allocations {
 			detail.Allocations[i].RefundTicketID = ticketID
 		}
+		if refund.OrderReservationVersion == 1 {
+			if err := tx.Where("refund_ticket_id = ? AND status = ?", ticketID, "held").Delete(&RefundOrderAllocation{}).Error; err != nil {
+				return err
+			}
+		}
 		if err := tx.Create(&detail.Allocations).Error; err != nil {
 			return err
 		}
@@ -407,8 +436,9 @@ func ConfirmRefundFinance(userID, ticketID, quota int, token string) (*TicketRef
 			return err
 		}
 		refund.SettlementVerified = true
+		refund.OrderReservationVersion = 1
 		refund.SettlementQuote = token
-		if err := tx.Model(&refund).Updates(map[string]any{"refund_quota": quota, "refund_gift_quota": refund.RefundGiftQuota, "frozen_quota": refund.FrozenQuota, "finance_version": 1, "refund_cash_cents": detail.RefundCashCents, "settlement_verified": true, "settlement_quote": token}).Error; err != nil {
+		if err := tx.Model(&refund).Updates(map[string]any{"refund_quota": quota, "refund_gift_quota": refund.RefundGiftQuota, "frozen_quota": refund.FrozenQuota, "finance_version": 1, "refund_cash_cents": detail.RefundCashCents, "settlement_verified": true, "settlement_quote": token, "order_reservation_version": 1}).Error; err != nil {
 			return err
 		}
 		if err := tx.Create(&TicketMessage{TicketId: ticketID, UserId: userID, Username: owner.Username, Role: owner.Role, Content: fmt.Sprintf("Refund amount confirmed: %d cents; frozen quota: %d", detail.RefundCashCents, refund.FrozenQuota), CreatedTime: common.GetTimestamp()}).Error; err != nil {
@@ -564,7 +594,7 @@ func releaseRefundFinanceTx(tx *gorm.DB, refund *TicketRefund, cancelUnissued bo
 	if err := tx.Model(&RefundInvoiceCorrection{}).Where("refund_ticket_id = ? AND status IN ?", refund.TicketId, []string{"pending", "processing"}).Updates(map[string]interface{}{"status": "cancelled", "phase": "cancelled"}).Error; err != nil {
 		return err
 	}
-	return tx.Model(&RefundOrderAllocation{}).Where("refund_ticket_id = ? AND status = ?", refund.TicketId, "reserved").Update("status", "released").Error
+	return tx.Model(&RefundOrderAllocation{}).Where("refund_ticket_id = ? AND status IN ?", refund.TicketId, []string{"reserved", "held"}).Update("status", "released").Error
 }
 
 func AttachRefundFinance(tx *gorm.DB, refund *TicketRefund) error {
@@ -621,14 +651,14 @@ func adjustInvoiceOrdersForRefunds(tx *gorm.DB, orders []*TopUp) ([]*TopUp, erro
 		ids = append(ids, order.Id)
 	}
 	var allocations []RefundOrderAllocation
-	if err := tx.Where("top_up_id IN ? AND status IN ?", ids, []string{"reserved", "committed"}).Find(&allocations).Error; err != nil {
+	if err := tx.Where("top_up_id IN ? AND status IN ?", ids, []string{"reserved", "committed", "held"}).Find(&allocations).Error; err != nil {
 		return nil, err
 	}
 	paid, taxes := map[int]int64{}, map[int]int64{}
 	originalTaxes := map[int]int64{}
 	reserved := map[int]bool{}
 	for _, row := range allocations {
-		if row.Status == "reserved" {
+		if row.Status == "reserved" || row.Status == "held" {
 			reserved[row.TopUpID] = true
 			continue
 		}
