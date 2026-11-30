@@ -110,11 +110,12 @@ func TestRefundProvisionalHoldAdjustment(t *testing.T) {
 			params := financeRefundParams(f.user, tc.request)
 			ticket, refund, _, err := CreateRefundTicket(params)
 			require.NoError(t, err)
-			assert.Equal(t, tc.request, refund.FrozenQuota)
+			initialHold := tc.request + tc.gift*tc.request/1000
+			assert.Equal(t, initialHold, refund.FrozenQuota)
 			assert.False(t, refund.SettlementVerified)
 			var owner User
 			require.NoError(t, DB.First(&owner, f.user.Id).Error)
-			assert.Equal(t, tc.initialWallet-tc.request, owner.Quota)
+			assert.Equal(t, tc.initialWallet-initialHold, owner.Quota)
 			_, _, _, err = CreateRefundTicket(params)
 			require.NoError(t, err)
 			if tc.consumed > 0 {
@@ -125,7 +126,7 @@ func TestRefundProvisionalHoldAdjustment(t *testing.T) {
 			require.NotEmpty(t, quote.QuoteToken)
 			assert.Equal(t, int64(tc.final*10), quote.RefundCashCents)
 			require.NoError(t, DB.First(&owner, f.user.Id).Error)
-			assert.Equal(t, tc.initialWallet-tc.request-tc.consumed, owner.Quota, "quoting cannot release the provisional hold")
+			assert.Equal(t, tc.initialWallet-initialHold-tc.consumed, owner.Quota, "quoting cannot release the provisional hold")
 			confirmed, err := ConfirmRefundFinance(f.user.Id, ticket.Id, tc.final, quote.QuoteToken)
 			require.NoError(t, err)
 			assert.Equal(t, tc.final+int(quote.RefundGiftQuota), confirmed.FrozenQuota)

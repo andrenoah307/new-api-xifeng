@@ -49,7 +49,7 @@ func TestPendingInvoiceRefundLock(t *testing.T) {
 			require.NoError(t, err)
 			var snapshots int64
 			require.NoError(t, DB.Model(&RefundInvoiceExport{}).Count(&snapshots).Error)
-			assert.Zero(t, snapshots, "read-only lock checks must not write snapshots")
+			assert.EqualValues(t, 1, snapshots, "lock checks must retain only the application reservation snapshot")
 			status := RefundStatusRejected
 			if complete {
 				status = RefundStatusRefunded

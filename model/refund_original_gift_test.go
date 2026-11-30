@@ -47,20 +47,22 @@ func TestOriginalRefundCashAndGiftRecovery(t *testing.T) {
 				seedRefundGift(t, order, 10000)
 			}
 			require.NoError(t, DB.Model(&f.user).Updates(map[string]interface{}{"quota": tc.orders*100000 - tc.used, "used_quota": tc.used}).Error)
+			config, err := GetInvoiceTaxConfig(DB)
+			require.NoError(t, err)
+			if tc.policy != "" {
+				config.RefundGiftRecoveryPolicy = tc.policy
+				require.NoError(t, SaveInvoiceTaxConfig(config))
+			}
 			params := CreateRefundTicketParams{OriginalWorkflow: true, UserId: f.user.Id, Username: f.user.Username, RefundQuota: tc.request, PayeeType: "alipay", PayeeName: "payee", PayeeAccount: "account", Contact: "contact", RequestKey: uuid.NewString()}
 			ticket, _, _, err := CreateRefundTicket(params)
 			require.NoError(t, err)
 			plan, err := SaveRefundInvoiceExport(ticket.Id, f.admin.Id)
 			require.NoError(t, err)
-			config, err := GetInvoiceTaxConfig(DB)
+			// A later policy change must not change the already frozen order shares.
+			config.RefundGiftRecoveryPolicy = RefundGiftNone
+			require.NoError(t, SaveInvoiceTaxConfig(config))
+			plan, err = SaveRefundInvoiceExport(ticket.Id, f.admin.Id)
 			require.NoError(t, err)
-			assert.Equal(t, RefundGiftPriorExpiry, config.RefundGiftRecoveryPolicy)
-			if tc.policy != "" {
-				config.RefundGiftRecoveryPolicy = tc.policy
-				require.NoError(t, SaveInvoiceTaxConfig(config))
-				plan, err = SaveRefundInvoiceExport(ticket.Id, f.admin.Id)
-				require.NoError(t, err)
-			}
 			assert.Equal(t, int64(tc.request/10), plan.CashCents)
 			assert.Equal(t, int64(tc.gift), plan.RefundGiftQuota)
 			refund, _, _, _, err := UpdateRefundStatus(UpdateRefundStatusParams{OriginalWorkflow: true, TicketId: ticket.Id, AdminId: f.admin.Id, RefundStatus: RefundStatusRefunded, QuotaMode: tc.mode, ActualRefundQuota: tc.remaining})
@@ -89,6 +91,8 @@ func TestOriginalRefundCashAndGiftRecovery(t *testing.T) {
 				assert.Equal(t, tc.remaining, owner.Quota)
 			}
 			if tc.name == "partial" {
+				config.RefundGiftRecoveryPolicy = RefundGiftPriorExpiry
+				require.NoError(t, SaveInvoiceTaxConfig(config))
 				eligibility, err := OriginalRefundEligibility(f.user.Id)
 				require.NoError(t, err)
 				assert.Equal(t, 22500, eligibility.MaxRefundableQuota)

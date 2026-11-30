@@ -49,6 +49,9 @@ var (
 )
 
 type TicketRefund struct {
+	// Zero retains historical behavior; -1 waits for reconciliation; 1 pins order shares.
+	OrderReservationVersion int `json:"-"`
+
 	CalculationBasis   string               `json:"calculation_basis,omitempty" gorm:"size:32"`
 	RefundGiftQuota    int64                `json:"refund_gift_quota" gorm:"type:bigint"`
 	SettlementStatus   string               `json:"settlement_status,omitempty" gorm:"-"`
@@ -302,6 +305,9 @@ func CreateRefundTicket(params CreateRefundTicketParams) (*Ticket, *TicketRefund
 		if err := applyRefundWalletDeltaTx(tx, params.UserId, -refund.FrozenQuota); err != nil {
 			return err
 		}
+		if err := reserveRefundOrdersTx(tx, refund); err != nil {
+			return err
+		}
 
 		message = &TicketMessage{
 			TicketId:    ticket.Id,
@@ -407,6 +413,24 @@ func getUserMaxRefundableQuotaTx(tx *gorm.DB, userId int, excludedTicket ...int)
 			}
 			available += lot.PaidRemaining
 			allocated += lot.RefundedPaid
+		}
+		if len(excludedTicket) > 0 {
+			var refund TicketRefund
+			if err := tx.Where("ticket_id = ? AND user_id = ?", excludedTicket[0], userId).First(&refund).Error; err != nil {
+				return 0, err
+			}
+			if refund.OrderReservationVersion == 1 {
+				rows, err := refundReservedOrdersTx(tx, &refund)
+				if err != nil {
+					return 0, err
+				}
+				for _, row := range rows {
+					if row.RefundQuota > math.MaxInt64-available {
+						return 0, ErrRefundFinanceReview
+					}
+					available += row.RefundQuota
+				}
+			}
 		}
 		if allocated >= totalRefunded {
 			return int(min(max(int64(0), int64(user.Quota)), available)), nil
@@ -533,6 +557,14 @@ func UpdateRefundStatus(params UpdateRefundStatusParams) (*TicketRefund, *Ticket
 			return ErrRefundSettlementUnconfirmed
 		}
 		if params.RefundStatus == RefundStatusRefunded {
+			if refund.OrderReservationVersion == -1 {
+				if err := reserveRefundOrdersTx(tx, &refund); err != nil {
+					return err
+				}
+				if refund.OrderReservationVersion != 1 {
+					return ErrRefundFinanceReview
+				}
+			}
 			if err := verifyRefundLiabilitiesTx(tx, userId); err != nil {
 				return err
 			}
@@ -553,9 +585,20 @@ func UpdateRefundStatus(params UpdateRefundStatusParams) (*TicketRefund, *Ticket
 					return ErrTicketRefundQuotaInvalid
 				}
 				exportRefund.RefundQuota = user.Quota + originalFrozenQuota - params.ActualRefundQuota
+				if refund.OrderReservationVersion == 1 {
+					if exportRefund.RefundQuota != refund.FrozenQuota {
+						return ErrTicketRefundQuotaInvalid
+					}
+					exportRefund.RefundQuota = refund.RefundQuota
+				}
 			}
 			if exportRefund.RefundQuota <= 0 {
 				return ErrTicketRefundQuotaInvalid
+			}
+			if refund.OrderReservationVersion == 1 && exportRefund.RefundQuota != refund.RefundQuota {
+				if err := reduceRefundOrderReservationTx(tx, &refund, exportRefund.RefundQuota); err != nil {
+					return err
+				}
 			}
 			var err error
 			exportData, err = saveRefundInvoiceExportTx(tx, &exportRefund, params.AdminId, mode == RefundQuotaModeOverride)
