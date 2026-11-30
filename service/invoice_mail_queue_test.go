@@ -191,6 +191,52 @@ func TestInvoiceMailQueueAuthCooldownAndBoundedRetries(t *testing.T) {
 	assert.Zero(t, replies, "failed SMTP must not resolve or reply")
 }
 
+func TestInvoiceMailPreviewSeparatesQueueCompletionFromDelivery(t *testing.T) {
+	actor, batch, _, count := invoiceQueueFixture(t, "success")
+	_, manifest, err := LoadInvoiceMailBatch(actor, batch.ID)
+	require.NoError(t, err)
+	require.Len(t, manifest.Groups, 2)
+	for _, group := range manifest.Groups {
+		require.NoError(t, model.DB.Model(&model.Ticket{}).Where("id = ?", group.TicketID).Update("status", model.TicketStatusClosed).Error)
+	}
+	require.NoError(t, model.DB.Create(&model.InvoiceMailDelivery{TicketID: manifest.Groups[0].TicketID, DeliveryKey: manifest.Groups[0].DeliveryKey, State: "sent"}).Error)
+	preview, err := PreviewInvoiceMailBatch(actor, batch.ID)
+	require.NoError(t, err)
+	assert.Equal(t, "sent", preview.Items[0].State)
+	assert.Empty(t, preview.Items[0].Reason, "successful receipt must not carry a stale validation error")
+	assert.Equal(t, "blocked", preview.Items[1].State)
+	assert.Equal(t, "Invoice or recipient is unavailable", preview.Items[1].Reason, "validation failure must not be overwritten by an empty recipient")
+	encoded, err := common.Marshal(preview)
+	require.NoError(t, err)
+	var result map[string]any
+	require.NoError(t, common.Unmarshal(encoded, &result))
+	assert.EqualValues(t, 1, result["unsent_count"])
+	assert.EqualValues(t, 1, result["blocked_count"])
+	assert.Zero(t, count.Load())
+}
+
+func TestInvoiceMailSentReceiptDoesNotFailWhenCleanupIsDeferred(t *testing.T) {
+	actor, batch, _, count := invoiceQueueFixture(t, "success")
+	_, manifest, err := LoadInvoiceMailBatch(actor, batch.ID)
+	require.NoError(t, err)
+	for _, group := range manifest.Groups {
+		require.NoError(t, model.DB.Create(&model.InvoiceMailDelivery{TicketID: group.TicketID, DeliveryKey: group.DeliveryKey, State: "sent"}).Error)
+	}
+	// A changed storage location prevents cleanup; the receipt still proves delivery.
+	setting.TicketAttachmentLocalPath = t.TempDir()
+	require.NoError(t, sendInvoiceMailBatchItem(context.Background(), actor, batch.ID, manifest.Groups[0].TicketID, "", nil))
+	preview, err := PreviewInvoiceMailBatch(actor, batch.ID)
+	require.NoError(t, err)
+	assert.Zero(t, preview.CleanedAt)
+	encoded, err := common.Marshal(preview)
+	require.NoError(t, err)
+	var result map[string]any
+	require.NoError(t, common.Unmarshal(encoded, &result))
+	assert.Equal(t, true, result["cleanup_pending"])
+	assert.EqualValues(t, 0, result["unsent_count"])
+	assert.Zero(t, count.Load(), "cleanup failure cannot cause a resend")
+}
+
 func TestInvoiceMailQueueUnknownNeverRetriesAutomatically(t *testing.T) {
 	actor, batch, mr, count := invoiceQueueFixture(t, "unknown")
 	ctx := context.Background()

@@ -19,6 +19,7 @@ For commercial licensing, please contact support@quantumnous.com
 // Static translation keys that don't get picked up by the t('...') regex.
 // These cover dynamic labels (e.g. constants, configs) that are passed into t at runtime.
 export const STATIC_I18N_KEYS = [
+  'An order was refunded after this application. Review the remaining invoice amount and submit a new application or complete invoice corrections before sending.',
   'Bot',
   'Top-ups',
   'Verify top-up payment',

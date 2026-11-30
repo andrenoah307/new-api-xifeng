@@ -5904,6 +5904,8 @@
     "Queued": "В очереди",
     "SMTP retry scheduled": "Повторная отправка запланирована",
     "Ticket subject must not exceed 50 characters": "Тема обращения не должна превышать 50 символов",
-    "The requested amount is limited to your current available wallet balance. If you chose an invoice when topping up, taxes will be calculated and refunded by the system. The final amount is subject to the actual amount received.": "Запрашиваемая сумма ограничена текущим доступным балансом кошелька. Если при пополнении вы выбрали выставление счёта-фактуры, система рассчитает и вернёт налоги. Окончательная сумма определяется фактически полученными средствами."
+    "The requested amount is limited to your current available wallet balance. If you chose an invoice when topping up, taxes will be calculated and refunded by the system. The final amount is subject to the actual amount received.": "Запрашиваемая сумма ограничена текущим доступным балансом кошелька. Если при пополнении вы выбрали выставление счёта-фактуры, система рассчитает и вернёт налоги. Окончательная сумма определяется фактически полученными средствами.",
+    "An order was refunded after this application. Review the remaining invoice amount and submit a new application or complete invoice corrections before sending.": "После подачи заявки связанный заказ был возвращён. Проверьте оставшуюся сумму для выставления счёта-фактуры и подайте новую заявку или завершите исправление документов перед отправкой.",
+    "Queue finished; delivery is unconfirmed for {{count}} invoices.": "Очередь завершена; отправка счетов-фактур ещё не подтверждена: {{count}}."
   }
 }

@@ -5850,6 +5850,8 @@
     "Queued": "待機中",
     "SMTP retry scheduled": "メール送信の再試行を予約済み",
     "Ticket subject must not exceed 50 characters": "チケットの件名は50文字以内にしてください",
-    "The requested amount is limited to your current available wallet balance. If you chose an invoice when topping up, taxes will be calculated and refunded by the system. The final amount is subject to the actual amount received.": "申請額は現在のウォレットの利用可能残高が上限です。チャージ時に請求書の発行を選択した場合、税額はシステムで計算したうえで返金されます。最終的な金額は実際の着金額をご確認ください。"
+    "The requested amount is limited to your current available wallet balance. If you chose an invoice when topping up, taxes will be calculated and refunded by the system. The final amount is subject to the actual amount received.": "申請額は現在のウォレットの利用可能残高が上限です。チャージ時に請求書の発行を選択した場合、税額はシステムで計算したうえで返金されます。最終的な金額は実際の着金額をご確認ください。",
+    "An order was refunded after this application. Review the remaining invoice amount and submit a new application or complete invoice corrections before sending.": "申請後に関連注文の返金が行われました。請求書を発行できる残額を確認し、再申請または請求書の訂正を完了してから送信してください。",
+    "Queue finished; delivery is unconfirmed for {{count}} invoices.": "キューは終了しましたが、{{count}} 件の請求書の送信成功が未確認です。"
   }
 }
