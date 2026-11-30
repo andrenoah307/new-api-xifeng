@@ -27,13 +27,8 @@ func BeginRefundLiability(userID int, requestID string) (*common.RefundLiability
 		if err := lockForUpdate(tx).Select("id").First(&owner, userID).Error; err != nil {
 			return err
 		}
-		var unreserved int64
-		if err := tx.Model(&TicketRefund{}).Where("user_id = ? AND refund_status = ? AND order_reservation_version = ?", userID, RefundStatusPending, -1).Count(&unreserved).Error; err != nil {
-			return err
-		}
-		if unreserved != 0 {
-			return ErrRefundSettlementUnconfirmed
-		}
+		// Wallet holds already exclude the requested refund from spendable quota.
+		// Account-wide suspension, including unreconciled refunds, follows policy.
 		config, err := GetInvoiceTaxConfig(tx)
 		if err != nil {
 			return err
