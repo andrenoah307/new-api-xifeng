@@ -5870,6 +5870,8 @@
     "Top-ups": "Recharges",
     "Verify top-up payment": "Vérifier le paiement",
     "Check only whether a top-up order exists and is paid.": "Vérifier uniquement si une commande de recharge existe et est payée.",
-    "The requested amount is limited to your current available wallet balance. If you chose an invoice when topping up, taxes will be calculated and refunded by the system. The final amount is subject to the actual amount received.": "Le montant demandé est limité au solde actuellement disponible dans votre portefeuille. Si vous avez choisi une facture lors de la recharge, les taxes seront calculées et remboursées par le système. Le montant définitif correspond au montant effectivement reçu."
+    "The requested amount is limited to your current available wallet balance. If you chose an invoice when topping up, taxes will be calculated and refunded by the system. The final amount is subject to the actual amount received.": "Le montant demandé est limité au solde actuellement disponible dans votre portefeuille. Si vous avez choisi une facture lors de la recharge, les taxes seront calculées et remboursées par le système. Le montant définitif correspond au montant effectivement reçu.",
+    "An order was refunded after this application. Review the remaining invoice amount and submit a new application or complete invoice corrections before sending.": "Une commande a été remboursée après cette demande. Vérifiez le montant restant facturable, puis soumettez une nouvelle demande ou terminez les corrections de facture avant l’envoi.",
+    "Queue finished; delivery is unconfirmed for {{count}} invoices.": "File terminée ; l’envoi de {{count}} factures reste non confirmé."
   }
 }

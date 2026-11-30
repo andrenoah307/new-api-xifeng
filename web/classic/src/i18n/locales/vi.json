@@ -6380,6 +6380,8 @@
     "Top-ups": "Đơn nạp tiền",
     "Verify top-up payment": "Xác minh thanh toán",
     "Check only whether a top-up order exists and is paid.": "Chỉ kiểm tra đơn nạp tiền có tồn tại và đã thanh toán hay chưa.",
-    "The requested amount is limited to your current available wallet balance. If you chose an invoice when topping up, taxes will be calculated and refunded by the system. The final amount is subject to the actual amount received.": "Số tiền yêu cầu bị giới hạn bởi số dư khả dụng hiện tại trong ví. Nếu bạn chọn xuất hóa đơn khi nạp tiền, hệ thống sẽ tính và hoàn lại thuế. Số tiền cuối cùng căn cứ vào số tiền thực nhận."
+    "The requested amount is limited to your current available wallet balance. If you chose an invoice when topping up, taxes will be calculated and refunded by the system. The final amount is subject to the actual amount received.": "Số tiền yêu cầu bị giới hạn bởi số dư khả dụng hiện tại trong ví. Nếu bạn chọn xuất hóa đơn khi nạp tiền, hệ thống sẽ tính và hoàn lại thuế. Số tiền cuối cùng căn cứ vào số tiền thực nhận.",
+    "An order was refunded after this application. Review the remaining invoice amount and submit a new application or complete invoice corrections before sending.": "Đơn hàng liên quan đã được hoàn tiền sau khi gửi yêu cầu. Hãy kiểm tra số tiền còn có thể xuất hóa đơn, gửi yêu cầu mới hoặc hoàn tất điều chỉnh hóa đơn trước khi gửi.",
+    "Queue finished; delivery is unconfirmed for {{count}} invoices.": "Hàng đợi đã kết thúc; chưa xác nhận gửi thành công {{count}} hóa đơn."
   }
 }

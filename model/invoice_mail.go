@@ -75,6 +75,7 @@ type InvoiceMailDelivery struct {
 }
 
 var ErrInvoiceMail = errors.New("invoice mail operation unavailable")
+var ErrInvoiceMailOrderRefunded = errors.New("invoice orders were refunded after application")
 
 // A write lock also serializes SQLite cleanup against sending. Call only inside
 // a transaction; keep the lock until SMTP or attachment deletion has finished.
@@ -119,8 +120,25 @@ func invoiceMailRefundLocked(tx *gorm.DB, invoice TicketInvoice) (bool, error) {
 	// delivery must still check the underlying order reservations in that case.
 	invoice.InvoiceStatus = InvoiceStatusPending
 	locked, err := invoiceRefundLocked(tx, &invoice)
-	if err != nil || locked {
+	if err != nil {
 		return locked, err
+	}
+	if locked {
+		ids, err := invoice.GetTopUpOrderIDs()
+		if err != nil {
+			return false, err
+		}
+		var refunded int64
+		err = tx.Model(&RefundOrderAllocation{}).
+			Where("top_up_id IN ? AND status = ?", ids, "committed").
+			Where("refund_ticket_id IN (?)", tx.Model(&TicketRefund{}).Select("ticket_id").Where("user_id = ? AND refund_status = ? AND processed_time >= ?", invoice.UserId, RefundStatusRefunded, invoice.CreatedTime)).Count(&refunded).Error
+		if err != nil {
+			return false, err
+		}
+		if refunded > 0 {
+			return true, ErrInvoiceMailOrderRefunded
+		}
+		return true, nil
 	}
 	var corrections int64
 	err = tx.Model(&RefundInvoiceCorrection{}).Where("invoice_ticket_id = ? AND status IN ?", invoice.TicketId, []string{"pending", "processing", "completed"}).Count(&corrections).Error
@@ -145,7 +163,10 @@ func InvoiceMailRecipient(ticketID int) (*Ticket, string, error) {
 		return &ticket, "", err
 	}
 	locked, err := invoiceMailRefundLocked(DB, invoice)
-	if err != nil || locked {
+	if err != nil {
+		return &ticket, email, err
+	}
+	if locked {
 		return &ticket, email, ErrRefundFinancePending
 	}
 	var charge InvoiceTaxCharge

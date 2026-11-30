@@ -73,6 +73,9 @@ type InvoiceMailItem struct {
 }
 
 type InvoiceMailPreview struct {
+	UnsentCount    int               `json:"unsent_count"`
+	BlockedCount   int               `json:"blocked_count"`
+	CleanupPending bool              `json:"cleanup_pending"`
 	ID             string            `json:"id"`
 	ExpiresAt      int64             `json:"expires_at"`
 	CleanedAt      int64             `json:"cleaned_at"`
@@ -146,9 +149,7 @@ func CreateInvoiceMailBatch(ctx context.Context, actorID int, files []InvoiceArc
 		return nil, err
 	}
 	saved = true
-	if err := CleanupInvoiceMailBatch(ctx, &batch, &manifest, false); err != nil {
-		return nil, err
-	}
+	cleanupInvoiceMailBatchAfterDelivery(ctx, &batch, &manifest)
 	return PreviewInvoiceMailBatch(actorID, batch.ID)
 }
 
@@ -221,10 +222,13 @@ func PreviewInvoiceMailBatch(actorID int, id string) (*InvoiceMailPreview, error
 			if errors.Is(validation, model.ErrRefundFinancePending) {
 				item.Reason = "Invoice is locked by a refund"
 			}
+			if errors.Is(validation, model.ErrInvoiceMailOrderRefunded) {
+				item.Reason = "An order was refunded after this application. Review the remaining invoice amount and submit a new application or complete invoice corrections before sending."
+			}
 			if errors.Is(validation, model.ErrInvoiceTaxUnpaid) {
 				item.Reason = "Invoice tax has not been paid"
 			}
-			if recipient != group.Recipient {
+			if validation == nil && recipient != group.Recipient {
 				item.Reason = "Recipient changed; upload again"
 			}
 		}
@@ -236,8 +240,17 @@ func PreviewInvoiceMailBatch(actorID int, id string) (*InvoiceMailPreview, error
 				item.State = "unknown"
 			}
 		}
+		if item.State == "sent" {
+			item.Reason = ""
+		} else {
+			preview.UnsentCount++
+			if item.State == "blocked" {
+				preview.BlockedCount++
+			}
+		}
 		preview.Items = append(preview.Items, item)
 	}
+	preview.CleanupPending = batch.CleanedAt == 0 && (preview.UnsentCount == 0 || batch.CancelledAt != 0 || batch.ExpiresAt <= common.GetTimestamp())
 	return preview, nil
 }
 
@@ -275,7 +288,8 @@ func sendInvoiceMailBatchItem(ctx context.Context, actorID int, id string, ticke
 		return err
 	}
 	if sent != 0 {
-		return CleanupInvoiceMailBatch(ctx, batch, manifest, false)
+		cleanupInvoiceMailBatchAfterDelivery(ctx, batch, manifest)
+		return nil
 	}
 	if review != "delivered" && (batch.CancelledAt != 0 || batch.CleanedAt != 0 || batch.ExpiresAt <= common.GetTimestamp()) {
 		return model.ErrInvoiceMail
@@ -311,7 +325,16 @@ func sendInvoiceMailBatchItem(ctx context.Context, actorID int, id string, ticke
 	if err != nil {
 		return err
 	}
-	return CleanupInvoiceMailBatch(ctx, batch, manifest, false)
+	cleanupInvoiceMailBatchAfterDelivery(ctx, batch, manifest)
+	return nil
+}
+
+// Cleanup has its own durable status and periodic retry. It cannot undo a
+// committed delivery or turn a successful send into a retryable send failure.
+func cleanupInvoiceMailBatchAfterDelivery(ctx context.Context, batch *model.InvoiceMailBatch, manifest *InvoiceMailManifest) {
+	if err := CleanupInvoiceMailBatch(ctx, batch, manifest, false); err != nil {
+		common.SysError(fmt.Sprintf("invoice batch cleanup deferred: batch=%s: %v", batch.ID, err))
+	}
 }
 
 // Successful batches are cleaned immediately. Drafts expire at their snapshotted

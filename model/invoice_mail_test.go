@@ -60,6 +60,35 @@ func TestInvoiceMailRecipientPriorityAndRoleBoundary(t *testing.T) {
 	require.ErrorIs(t, err, ErrTicketForbidden)
 }
 
+func TestInvoiceMailCompletedRefundInvalidatesOriginalApplication(t *testing.T) {
+	ticket, invoice, actor := seedInvoiceMail(t)
+	require.NoError(t, DB.Model(invoice).Update("created_time", 100).Error)
+	invoice.CreatedTime = 100
+	ids, err := invoice.GetTopUpOrderIDs()
+	require.NoError(t, err)
+	refund := TicketRefund{TicketId: ticket.Id + 1000, UserId: invoice.UserId, RefundStatus: RefundStatusRefunded, ProcessedTime: 200}
+	require.NoError(t, DB.Create(&refund).Error)
+	t.Cleanup(func() {
+		require.NoError(t, DB.Where("refund_ticket_id = ?", refund.TicketId).Delete(&RefundOrderAllocation{}).Error)
+		require.NoError(t, DB.Delete(&refund).Error)
+	})
+	require.NoError(t, DB.Create(&RefundOrderAllocation{RefundTicketID: refund.TicketId, TopUpID: ids[0], UserID: invoice.UserId, Status: "committed", RefundCents: 100}).Error)
+	_, _, err = InvoiceMailRecipient(ticket.Id)
+	require.ErrorIs(t, err, ErrInvoiceMailOrderRefunded)
+	calls := 0
+	err = DeliverInvoiceMail("invoice-mail-test", ticket.Id, actor.Id, strings.Repeat("9", 64), "invoice@example.test", GetInvoiceMailConfig(), "", func() (bool, error) { calls++; return false, nil })
+	require.ErrorIs(t, err, ErrInvoiceMailOrderRefunded)
+	assert.Zero(t, calls)
+	require.NoError(t, DB.First(invoice, invoice.Id).Error)
+	assert.Equal(t, InvoiceStatusPending, invoice.InvoiceStatus)
+	require.NoError(t, DB.First(ticket, ticket.Id).Error)
+	assert.Equal(t, TicketStatusProcessing, ticket.Status)
+	// A later application is not the obsolete pre-refund application.
+	require.NoError(t, DB.Model(invoice).Update("created_time", 201).Error)
+	_, _, err = InvoiceMailRecipient(ticket.Id)
+	require.NoError(t, err)
+}
+
 func TestInvoiceMailRetentionValidation(t *testing.T) {
 	for _, value := range []string{`{"reply":"Sent","status":3}`, `{"reply":"Sent","status":3,"retention_hours":1}`, `{"reply":"Sent","status":3,"retention_hours":168}`} {
 		normalized, err := NormalizeInvoiceMailConfig(value)
