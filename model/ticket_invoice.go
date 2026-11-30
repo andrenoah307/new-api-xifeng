@@ -677,7 +677,7 @@ func updateInvoiceStatus(db *gorm.DB, ticketId int, adminId int, invoiceStatus i
 				return err
 			}
 			var refundedOrders int64
-			if err := tx.Model(&RefundOrderAllocation{}).Where("top_up_id IN ? AND status IN ?", ids, []string{"reserved", "committed"}).Count(&refundedOrders).Error; err != nil {
+			if err := tx.Model(&RefundOrderAllocation{}).Where("top_up_id IN ? AND status IN ?", ids, []string{"reserved", "committed", "held"}).Count(&refundedOrders).Error; err != nil {
 				return err
 			}
 			if refundedOrders > 0 {

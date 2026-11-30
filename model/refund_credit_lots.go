@@ -32,7 +32,7 @@ func refundCreditLotsTx(tx *gorm.DB, userID int, orders []TopUp) (map[int]Refund
 	}
 	spent := int64(owner.UsedQuota) + feeQuota
 	var rows []RefundOrderAllocation
-	if err := tx.Where("user_id = ? AND status IN ?", userID, []string{"committed", "reserved"}).Limit(100001).Find(&rows).Error; err != nil {
+	if err := tx.Where("user_id = ? AND status IN ?", userID, []string{"committed", "reserved", "held"}).Limit(100001).Find(&rows).Error; err != nil {
 		return nil, err
 	}
 	if len(rows) > 100000 {
@@ -183,5 +183,5 @@ func (refund *TicketRefund) hasValidRefundHold() bool {
 }
 
 func (refund *TicketRefund) hasProvisionalRefundHold() bool {
-	return !refund.SettlementVerified && refund.RefundQuota > 0 && refund.RefundGiftQuota == 0 && refund.hasValidRefundHold()
+	return !refund.SettlementVerified && refund.RefundQuota > 0 && (refund.RefundGiftQuota == 0 || refund.OrderReservationVersion == 1) && refund.hasValidRefundHold()
 }

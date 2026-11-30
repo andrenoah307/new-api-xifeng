@@ -11,6 +11,21 @@ func pendingRefundInvoiceOrders(tx *gorm.DB, userID int) (map[int]bool, bool, er
 	}
 	locked := map[int]bool{}
 	for i := range refunds {
+		if refunds[i].OrderReservationVersion == -1 {
+			return locked, true, nil
+		}
+		if refunds[i].OrderReservationVersion == 1 {
+			rows, err := refundReservedOrdersTx(tx, &refunds[i])
+			if err != nil {
+				return nil, true, err
+			}
+			for _, row := range rows {
+				if row.RefundQuota > 0 {
+					locked[row.TopUpID] = true
+				}
+			}
+			continue
+		}
 		plan, err := buildRefundInvoiceExportTx(tx, &refunds[i], 0, false, nil)
 		if err != nil {
 			return locked, true, nil
