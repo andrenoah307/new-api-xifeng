@@ -654,7 +654,6 @@
     "Report task state changed. Refresh and try again.": "集計タスクの状態が変わりました。更新して再試行してください。",
     "Request ID": "Request ID",
     "Requestable balance": "申請登録可能な残高",
-    "Requested quota is not the final cash refund amount.": "申請額は最終的な現金返金額とは異なります。",
     "Requests consume the global bucket and, when configured, the matching group bucket.": "各リクエストはグローバル枠を消費し、設定されている場合は対応するグループ枠も消費します。",
     "Requests consume the global bucket and, when configured, the per-user and matching group buckets.": "各リクエストはグローバル枠を消費し、設定されている場合はユーザーごとの枠と対応するグループ枠も消費します。",
     "Resume": "再開",
@@ -5837,6 +5836,7 @@
     "Ticket subject must not exceed 50 characters": "チケットの件名は50文字以内にしてください",
     "Top-ups": "チャージ注文",
     "Verify top-up payment": "チャージの支払いを確認",
-    "Check only whether a top-up order exists and is paid.": "チャージ注文の有無と支払い済みかどうかのみを確認します。"
+    "Check only whether a top-up order exists and is paid.": "チャージ注文の有無と支払い済みかどうかのみを確認します。",
+    "The requested amount is limited to your current available wallet balance. If you chose an invoice when topping up, taxes will be calculated and refunded by the system. The final amount is subject to the actual amount received.": "申請額は現在のウォレットの利用可能残高が上限です。チャージ時に請求書の発行を選択した場合、税額はシステムで計算したうえで返金されます。最終的な金額は実際の着金額をご確認ください。"
   }
 }

@@ -666,7 +666,6 @@
     "Report task state changed. Refresh and try again.": "Report task state changed. Refresh and try again.",
     "Request ID": "Request ID",
     "Requestable balance": "Requestable balance",
-    "Requested quota is not the final cash refund amount.": "Requested quota is not the final cash refund amount.",
     "Requests consume the global bucket and, when configured, the matching group bucket.": "Requests consume the global bucket and, when configured, the matching group bucket.",
     "Requests consume the global bucket and, when configured, the per-user and matching group buckets.": "Requests consume the global bucket and, when configured, the per-user and matching group buckets.",
     "Resume": "Resume",
@@ -6096,6 +6095,7 @@
     "Ticket subject must not exceed 50 characters": "Ticket subject must not exceed 50 characters",
     "Top-ups": "Top-ups",
     "Verify top-up payment": "Verify top-up payment",
-    "Check only whether a top-up order exists and is paid.": "Check only whether a top-up order exists and is paid."
+    "Check only whether a top-up order exists and is paid.": "Check only whether a top-up order exists and is paid.",
+    "The requested amount is limited to your current available wallet balance. If you chose an invoice when topping up, taxes will be calculated and refunded by the system. The final amount is subject to the actual amount received.": "The requested amount is limited to your current available wallet balance. If you chose an invoice when topping up, taxes will be calculated and refunded by the system. The final amount is subject to the actual amount received."
   }
 }

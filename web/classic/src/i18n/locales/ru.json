@@ -664,7 +664,6 @@
     "Report task state changed. Refresh and try again.": "Состояние задачи изменилось. Обновите страницу и повторите попытку.",
     "Request ID": "Request ID",
     "Requestable balance": "Баланс для регистрации заявки",
-    "Requested quota is not the final cash refund amount.": "Запрошенная квота не равна окончательной сумме денежного возврата.",
     "Requests consume the global bucket and, when configured, the matching group bucket.": "Каждый запрос расходует глобальный лимит и, если настроено, лимит соответствующей группы.",
     "Requests consume the global bucket and, when configured, the per-user and matching group buckets.": "Каждый запрос расходует глобальный лимит, а если они настроены, также лимит пользователя и соответствующей группы.",
     "Resume": "Продолжить",
@@ -5891,6 +5890,7 @@
     "Ticket subject must not exceed 50 characters": "Тема обращения не должна превышать 50 символов",
     "Top-ups": "Пополнения",
     "Verify top-up payment": "Проверить оплату",
-    "Check only whether a top-up order exists and is paid.": "Проверить только наличие заказа на пополнение и факт его оплаты."
+    "Check only whether a top-up order exists and is paid.": "Проверить только наличие заказа на пополнение и факт его оплаты.",
+    "The requested amount is limited to your current available wallet balance. If you chose an invoice when topping up, taxes will be calculated and refunded by the system. The final amount is subject to the actual amount received.": "Запрашиваемая сумма ограничена текущим доступным балансом кошелька. Если при пополнении вы выбрали выставление счёта-фактуры, система рассчитает и вернёт налоги. Окончательная сумма определяется фактически полученными средствами."
   }
 }

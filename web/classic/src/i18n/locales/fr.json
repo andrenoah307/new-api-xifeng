@@ -660,7 +660,6 @@
     "Report task state changed. Refresh and try again.": "L’état de la tâche a changé. Actualisez et réessayez.",
     "Request ID": "Request ID",
     "Requestable balance": "Solde pouvant faire l’objet d’une demande",
-    "Requested quota is not the final cash refund amount.": "Le quota demandé ne correspond pas au montant final du remboursement en espèces.",
     "Requests consume the global bucket and, when configured, the matching group bucket.": "Chaque requête consomme le quota global et, si configuré, celui du groupe correspondant.",
     "Requests consume the global bucket and, when configured, the per-user and matching group buckets.": "Chaque requête consomme le quota global et, s'ils sont configurés, le quota par utilisateur et celui du groupe correspondant.",
     "Resume": "Reprendre",
@@ -5870,6 +5869,7 @@
     "Ticket subject must not exceed 50 characters": "Le titre du ticket ne doit pas dépasser 50 caractères",
     "Top-ups": "Recharges",
     "Verify top-up payment": "Vérifier le paiement",
-    "Check only whether a top-up order exists and is paid.": "Vérifier uniquement si une commande de recharge existe et est payée."
+    "Check only whether a top-up order exists and is paid.": "Vérifier uniquement si une commande de recharge existe et est payée.",
+    "The requested amount is limited to your current available wallet balance. If you chose an invoice when topping up, taxes will be calculated and refunded by the system. The final amount is subject to the actual amount received.": "Le montant demandé est limité au solde actuellement disponible dans votre portefeuille. Si vous avez choisi une facture lors de la recharge, les taxes seront calculées et remboursées par le système. Le montant définitif correspond au montant effectivement reçu."
   }
 }
