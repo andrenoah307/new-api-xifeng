@@ -6109,6 +6109,8 @@
     "Queued": "Queued",
     "SMTP retry scheduled": "SMTP retry scheduled",
     "Ticket subject must not exceed 50 characters": "Ticket subject must not exceed 50 characters",
-    "The requested amount is limited to your current available wallet balance. If you chose an invoice when topping up, taxes will be calculated and refunded by the system. The final amount is subject to the actual amount received.": "The requested amount is limited to your current available wallet balance. If you chose an invoice when topping up, taxes will be calculated and refunded by the system. The final amount is subject to the actual amount received."
+    "The requested amount is limited to your current available wallet balance. If you chose an invoice when topping up, taxes will be calculated and refunded by the system. The final amount is subject to the actual amount received.": "The requested amount is limited to your current available wallet balance. If you chose an invoice when topping up, taxes will be calculated and refunded by the system. The final amount is subject to the actual amount received.",
+    "An order was refunded after this application. Review the remaining invoice amount and submit a new application or complete invoice corrections before sending.": "An order was refunded after this application. Review the remaining invoice amount and submit a new application or complete invoice corrections before sending.",
+    "Queue finished; delivery is unconfirmed for {{count}} invoices.": "Queue finished; delivery is unconfirmed for {{count}} invoices."
   }
 }

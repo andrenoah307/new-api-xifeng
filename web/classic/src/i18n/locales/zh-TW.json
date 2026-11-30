@@ -5849,6 +5849,8 @@
     "Top-ups": "儲值訂單",
     "Verify top-up payment": "核驗儲值付款",
     "Check only whether a top-up order exists and is paid.": "僅查詢儲值訂單是否存在及是否已付款。",
-    "The requested amount is limited to your current available wallet balance. If you chose an invoice when topping up, taxes will be calculated and refunded by the system. The final amount is subject to the actual amount received.": "申請額度受限目前錢包內可用餘額，如果儲值時選擇開立發票，稅費由後台計算後退還，具體金額以實際到帳為準。"
+    "The requested amount is limited to your current available wallet balance. If you chose an invoice when topping up, taxes will be calculated and refunded by the system. The final amount is subject to the actual amount received.": "申請額度受限目前錢包內可用餘額，如果儲值時選擇開立發票，稅費由後台計算後退還，具體金額以實際到帳為準。",
+    "An order was refunded after this application. Review the remaining invoice amount and submit a new application or complete invoice corrections before sending.": "申請後關聯訂單已發生退款。請核對剩餘可開票金額，重新申請或完成紅沖換票後再發送。",
+    "Queue finished; delivery is unconfirmed for {{count}} invoices.": "佇列已結束，仍有 {{count}} 個工單未確認發送成功。"
   }
 }

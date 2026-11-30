@@ -323,7 +323,19 @@ export default function InvoiceMailBatch() {
                     )}
                 </p>
               )}
-              {inactive && batch.cleaned_at === 0 && (
+              {batch.queue?.status === 'completed' &&
+                batch.unsent_count > 0 && (
+                  <p role='status' className='text-sm text-red-600'>
+                    {t(
+                      'Queue finished; delivery is unconfirmed for {{count}} invoices.',
+                      {
+                        count: batch.unsent_count,
+                      },
+                    )}{' '}
+                    {t('Blocked')}: {batch.blocked_count}
+                  </p>
+                )}
+              {batch.cleanup_pending && (
                 <p role='status' className='text-sm'>
                   {t('Cleanup pending; sending is disabled')}
                 </p>
