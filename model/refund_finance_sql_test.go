@@ -162,7 +162,7 @@ func TestRefundFinanceSQLTransactions(t *testing.T) {
 			t.Run("reserved_order_consumption", TestRefundOrderReservationSurvivesConsumptionAndRecharge)
 			t.Run("reserved_order_release", TestRefundOrderReservationConfirmationAndRelease)
 			t.Run("reserved_order_atomicity", TestRefundOrderReservationFailureRollsBackApplication)
-			t.Run("unreconciled_order_admission", TestRefundOrderReservationUnreconciledBlocksAdmission)
+			t.Run("unreconciled_order_admission", TestRefundOrderReservationUnreconciledRespectsConsumptionGuard)
 			t.Run("admission_and_confirmation_races", TestRefundSettlementConcurrentConfirmation)
 			t.Run("historical_reconciliation", TestReconciliationClassifiesLegacyDiscountWithoutChangingWallet)
 			t.Run("reconciliation_policy", TestReconciliationReviewPolicy)

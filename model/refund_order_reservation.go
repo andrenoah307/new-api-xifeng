@@ -54,7 +54,8 @@ func reserveRefundOrdersTx(tx *gorm.DB, refund *TicketRefund) error {
 }
 
 // Unreconciled legacy payments may still enter the existing review workflow.
-// Until their order shares can be established, no new usage or invoices are admitted.
+// Keep only the requested wallet hold until order shares can be established.
+// Consumption follows the settlement guard; invoice allocation still needs evidence.
 func deferRefundOrderReservationTx(tx *gorm.DB, refund *TicketRefund, err error) error {
 	if !errors.Is(err, ErrRefundFinanceReview) && !errors.Is(err, ErrRefundExport) && !errors.Is(err, ErrFinanceEvidence) && !errors.Is(err, ErrRefundFinancePending) && !errors.Is(err, ErrTicketRefundQuotaExceed) {
 		return err

@@ -72,7 +72,7 @@ func TestRefundOrderReservationFailureRollsBackApplication(t *testing.T) {
 	}
 }
 
-func TestRefundOrderReservationUnreconciledBlocksAdmission(t *testing.T) {
+func TestRefundOrderReservationUnreconciledRespectsConsumptionGuard(t *testing.T) {
 	f := newRefundFinanceFixture(t)
 	seedRefundFinanceOrder(t, f.user.Id, 10000, 10000, 0, 1)
 	// The historical wallet contains unclassified credit, so no reliable order hold exists.
@@ -80,14 +80,41 @@ func TestRefundOrderReservationUnreconciledBlocksAdmission(t *testing.T) {
 	ticket, refund, _, err := CreateRefundTicket(financeRefundParams(f.user, 6000))
 	require.NoError(t, err)
 	assert.Equal(t, 6000, refund.FrozenQuota)
-	_, err = BeginRefundLiability(f.user.Id, "unreconciled-refund")
-	require.ErrorIs(t, err, ErrRefundSettlementUnconfirmed)
+	assert.Equal(t, -1, refund.OrderReservationVersion)
+	var owner User
+	require.NoError(t, DB.First(&owner, f.user.Id).Error)
+	assert.Equal(t, 6000, owner.Quota)
+	config, err := GetInvoiceTaxConfig(DB)
+	require.NoError(t, err)
+	config.RefundSettlementGuardEnabled = false
+	require.NoError(t, SaveInvoiceTaxConfig(config))
+	liability, err := BeginRefundLiability(f.user.Id, "unreconciled-refund")
+	require.NoError(t, err)
+	require.NoError(t, DecreaseUserQuota(f.user.Id, 1000, true))
+	FinishRefundLiabilityRequest(liability.ID)
+	config.RefundSettlementGuardEnabled = true
+	require.NoError(t, SaveInvoiceTaxConfig(config))
+	_, err = BeginRefundLiability(f.user.Id, "protected-refund")
+	require.ErrorIs(t, err, ErrRefundConsumptionFrozen)
+	config.RefundSettlementGuardEnabled = false
+	require.NoError(t, SaveInvoiceTaxConfig(config))
+	liability, err = BeginRefundLiability(f.user.Id, "unprotected-refund")
+	require.NoError(t, err)
+	FinishRefundLiabilityRequest(liability.ID)
+	require.NoError(t, DB.First(&owner, f.user.Id).Error)
+	assert.Equal(t, 5000, owner.Quota)
+	require.NoError(t, DB.First(refund, refund.Id).Error)
+	assert.Equal(t, 6000, refund.FrozenQuota)
 	_, all, err := pendingRefundInvoiceOrders(DB, f.user.Id)
 	require.NoError(t, err)
 	assert.True(t, all)
 	_, _, _, _, err = UpdateRefundStatus(UpdateRefundStatusParams{TicketId: ticket.Id, AdminId: f.admin.Id, RefundStatus: RefundStatusRejected})
 	require.NoError(t, err)
-	liability, err := BeginRefundLiability(f.user.Id, "released-refund")
+	require.NoError(t, DB.First(&owner, f.user.Id).Error)
+	assert.Equal(t, 11000, owner.Quota)
+	config.RefundSettlementGuardEnabled = true
+	require.NoError(t, SaveInvoiceTaxConfig(config))
+	liability, err = BeginRefundLiability(f.user.Id, "released-refund")
 	require.NoError(t, err)
 	FinishRefundLiabilityRequest(liability.ID)
 }
