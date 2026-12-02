@@ -363,16 +363,23 @@ func ListModels(c *gin.Context, modelType int) {
 			"last_id":  useranthropicModels[len(useranthropicModels)-1].ID,
 		})
 	case constant.ChannelTypeGemini:
-		userGeminiModels := make([]dto.GeminiModel, len(userOpenAiModels))
-		for i, model := range userOpenAiModels {
-			userGeminiModels[i] = dto.GeminiModel{
-				Name:        model.Id,
-				DisplayName: model.Id,
+		names := make([]string, 0, len(userOpenAiModels))
+		for _, m := range userOpenAiModels {
+			if c.Param("model") == "" || c.Param("model") == m.Id {
+				names = append(names, m.Id)
 			}
 		}
+		userGeminiModels := service.BuildGeminiDiscoveryModels(c.Request.Context(), names, ownerGroups, groups.userGroup)
+		if c.Param("model") != "" {
+			if len(userGeminiModels) == 0 {
+				c.JSON(http.StatusNotFound, gin.H{"error": gin.H{"code": 404, "status": "NOT_FOUND", "message": "Model not found"}})
+				return
+			}
+			c.JSON(http.StatusOK, userGeminiModels[0])
+			return
+		}
 		c.JSON(200, gin.H{
-			"models":        userGeminiModels,
-			"nextPageToken": nil,
+			"models": userGeminiModels,
 		})
 	default:
 		c.JSON(200, gin.H{

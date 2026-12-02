@@ -83,3 +83,64 @@ passthrough semantics, and test suffix/extra-body/override precedence. Do not
 silently turn a budget into a displayed official level or add provider defaults
 to historical logs. Such changes affect latency and cost and require their own
 behavioral validation; this analysis does not implement them.
+
+## Model discovery metadata (2026-12-02)
+
+`GET /v1beta/models` and `GET /v1beta/models/{model}` expose the same authorized
+model set as the existing model list, including its token, billing, group, and
+region filters. Discovery does not enable additional model IDs or effort aliases.
+Resource names use Google's `models/{id}` form; `baseModelId` remains the public
+gateway ID even when a channel maps it to another upstream model.
+
+For each visible model, discovery selects an enabled Gemini channel from the
+caller's eligible groups, honoring channel priority, user-group exclusions, and
+cooling. It fetches that channel's model list using an enabled channel key and
+its configured proxy. Only recognized Model fields are forwarded; keys, channel
+configuration, upstream errors, and unlisted models are not returned. Vertex and
+non-Gemini channel types currently use the local fallback, not guessed discovery
+authentication. Metadata is representative of the selected channel, not a
+guarantee that every routing candidate has identical capabilities.
+
+Upstream fields take precedence. Missing/null fields use the reviewed fallback;
+explicit `thinking:false` and numeric zero are preserved. A false thinking value
+also suppresses fallback effort levels. A malformed response or failed request
+does not fail the public model list. Unknown models receive no invented limits
+or thinking support.
+
+| Exact model ID | Thinking levels | Input/context ceiling | Synchronous output ceiling |
+| --- | --- | ---: | ---: |
+| gemini-4-carbon | low, medium, high | 1048576 | 65536 |
+| gemini-4-argon | low, medium, high | 1048576 | 65536 |
+| gemini-4-neon | low, medium, high, xhigh | 1048576 | 65536 |
+| gemini-4-hydrogen | low, medium, high, xhigh | 1048576 | 65536 |
+
+These exact-ID fallbacks set `thinking:true` and advertise `generateContent` and
+`countTokens`. The context ceiling is shared by input and output; it is not a
+promise that both maxima can be used simultaneously. Extended long-decode
+limits and model defaults are not advertised as synchronous guarantees.
+
+The public `thinking` boolean and token/method fields follow Google's
+[Model resource](https://ai.google.dev/api/models). `supportedThinkingLevels` is
+an additive gateway extension, not a documented Google Model field or a claim
+that any specific client consumes it. Review fallback values against the model
+pages for [Carbon](https://ai.google.dev/gemini-api/docs/models/gemini-4-carbon),
+[Argon](https://ai.google.dev/gemini-api/docs/models/gemini-4-argon),
+[Neon](https://ai.google.dev/gemini-api/docs/models/gemini-4-neon), and
+[Hydrogen](https://ai.google.dev/gemini-api/docs/models/gemini-4-hydrogen).
+
+The per-process LRU holds at most 32 channel metadata entries, with a five-minute
+success TTL and a 30-second failure TTL. Its key includes channel ID and a hash
+of endpoint, credential, and proxy; key changes cannot reuse the old cache.
+Concurrent misses are coalesced. Each fetch has a two-second deadline, at most
+five pages, and a total two-MiB body limit; a public request has a four-second
+metadata deadline and at most eight channel lookups. Redirects are refused so
+channel credentials cannot follow them. Discovery never advances polling keys,
+updates channel health, or sends a generation request.
+
+[Antigravity /effort](https://antigravity.google/docs/cli/commands/effort) documents
+model-dependent variants and distinct interactive/headless behavior. Its
+[enterprise guide](https://antigravity.google/docs/enterprise) specifies CLI
+v1.2.11 or later for mid-session effort switching. Correct discovery metadata
+removes a gateway omission, but `/effort` must still be verified with the actual
+client version and provider mode; no undocumented client capability switch is
+assumed. This change does not alter the request-adaptation limitations above.
