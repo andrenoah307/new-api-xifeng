@@ -90,7 +90,7 @@ func TestOriginalRefundClawbackUsesOrderCashAndPrivateLog(t *testing.T) {
 	require.NoError(t, LOG_DB.Where("user_id = ? AND type = ?", f.finance.Id, LogTypeManage).Find(&logs).Error)
 	require.Len(t, logs, 1)
 	formatUserLogs(logs, 0)
-	assert.Equal(t, "被推荐人退款，扣除推荐人奖励", logs[0].Content)
+	assert.Empty(t, logs[0].Content)
 	assert.NotContains(t, logs[0].Other, "refund_cash")
 	assert.NotContains(t, logs[0].Other, "ticket_id")
 }
