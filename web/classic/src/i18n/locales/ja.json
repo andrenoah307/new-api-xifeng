@@ -654,7 +654,6 @@
     "Report task state changed. Refresh and try again.": "集計タスクの状態が変わりました。更新して再試行してください。",
     "Request ID": "Request ID",
     "Requestable balance": "申請登録可能な残高",
-    "Requested quota is not the final cash refund amount.": "申請額は最終的な現金返金額とは異なります。",
     "Requests consume the global bucket and, when configured, the matching group bucket.": "各リクエストはグローバル枠を消費し、設定されている場合は対応するグループ枠も消費します。",
     "Requests consume the global bucket and, when configured, the per-user and matching group buckets.": "各リクエストはグローバル枠を消費し、設定されている場合はユーザーごとの枠と対応するグループ枠も消費します。",
     "Resume": "再開",

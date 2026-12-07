@@ -664,7 +664,6 @@
     "Report task state changed. Refresh and try again.": "Состояние задачи изменилось. Обновите страницу и повторите попытку.",
     "Request ID": "Request ID",
     "Requestable balance": "Баланс для регистрации заявки",
-    "Requested quota is not the final cash refund amount.": "Запрошенная квота не равна окончательной сумме денежного возврата.",
     "Requests consume the global bucket and, when configured, the matching group bucket.": "Каждый запрос расходует глобальный лимит и, если настроено, лимит соответствующей группы.",
     "Requests consume the global bucket and, when configured, the per-user and matching group buckets.": "Каждый запрос расходует глобальный лимит, а если они настроены, также лимит пользователя и соответствующей группы.",
     "Resume": "Продолжить",
