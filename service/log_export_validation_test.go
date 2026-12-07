@@ -79,7 +79,8 @@ func TestClickHouseOfflineLogExport(t *testing.T) {
 	for _, header := range []string{"详情", "缓存读取tokens", "缓存写入tokens"} {
 		require.Contains(t, columns, header)
 	}
-	for i, want := range [][]string{{"start", "60", "30"}, {"end", "0", "15"}} {
+	assert.NotContains(t, columns, "上游请求ID")
+	for i, want := range [][]string{{"", "60", "30"}, {"", "0", "15"}} {
 		row := rows[i+1]
 		assert.Equal(t, want, []string{row[columns["详情"]], row[columns["缓存读取tokens"]], row[columns["缓存写入tokens"]]})
 	}
