@@ -655,7 +655,6 @@
     "Report task state changed. Refresh and try again.": "Trạng thái tác vụ đã thay đổi. Hãy làm mới và thử lại.",
     "Request ID": "Request ID",
     "Requestable balance": "Số dư có thể đăng ký yêu cầu",
-    "Requested quota is not the final cash refund amount.": "Hạn mức yêu cầu không phải là số tiền hoàn cuối cùng.",
     "Requests consume the global bucket and, when configured, the matching group bucket.": "Mỗi yêu cầu tiêu thụ hạn mức toàn cục và, nếu được cấu hình, cả hạn mức của nhóm tương ứng.",
     "Requests consume the global bucket and, when configured, the per-user and matching group buckets.": "Mỗi yêu cầu tiêu thụ hạn mức toàn cục và, nếu được cấu hình, cả hạn mức theo người dùng và hạn mức của nhóm tương ứng.",
     "Resume": "Tiếp tục",

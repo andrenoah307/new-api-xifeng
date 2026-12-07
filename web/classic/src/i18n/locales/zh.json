@@ -500,7 +500,6 @@
     "Report task": "汇总任务",
     "Report task state changed. Refresh and try again.": "汇总任务状态已变化，请刷新后重试。",
     "Requestable balance": "可登记申请额度",
-    "Requested quota is not the final cash refund amount.": "申请额度不等于最终现金退款金额。",
     "Requests consume the global bucket and, when configured, the matching group bucket.": "每个请求会消耗全局配额；若配置了分组子限制，同时消耗对应分组的配额。",
     "Requests consume the global bucket and, when configured, the per-user and matching group buckets.": "每个请求会消耗全局配额；若已配置，还会同时消耗每用户配额和对应分组配额。",
     "Resume": "继续",
