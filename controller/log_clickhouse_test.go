@@ -55,11 +55,11 @@ func setupClickHouseHTTPLogTest(t *testing.T) *gorm.DB {
 
 func TestClickHouseOnlineLogExports(t *testing.T) {
 	db := setupClickHouseHTTPLogTest(t)
-	require.NoError(t, db.Exec(`INSERT INTO logs (user_id,created_at,type,event_id,content,other) VALUES
-		(42,1700000000,2,'a','start','{"cache_tokens":60,"cache_creation_tokens":30,"cache_creation_tokens_5m":10,"cache_creation_tokens_1h":5}'),
-		(42,1700000001,2,'b','end','{"cache_creation_tokens_5m":10,"cache_creation_tokens_1h":5}'),
-		(43,1700000000,2,'c','other-user','{}'),(42,1700000002,2,'d','outside','{}'),
-		(42,1700000000,5,'e','other-type','{}')`).Error)
+	require.NoError(t, db.Exec(`INSERT INTO logs (user_id,created_at,type,event_id,content,request_id,other) VALUES
+		(42,1700000000,2,'a','start','start','{"cache_tokens":60,"cache_creation_tokens":30,"cache_creation_tokens_5m":10,"cache_creation_tokens_1h":5}'),
+		(42,1700000001,2,'b','end','end','{"cache_creation_tokens_5m":10,"cache_creation_tokens_1h":5}'),
+		(43,1700000000,2,'c','other-user','other-user','{}'),(42,1700000002,2,'d','outside','outside','{}'),
+		(42,1700000000,5,'e','other-type','other-type','{}')`).Error)
 	for _, tc := range []struct {
 		name    string
 		handler gin.HandlerFunc
@@ -86,7 +86,12 @@ func TestClickHouseOnlineLogExports(t *testing.T) {
 			}
 			var contents []string
 			for _, row := range rows[1:] {
-				content := row[columns["详情"]]
+				content := row[columns["请求ID"]]
+				if tc.name == "user" {
+					assert.Empty(t, row[columns["详情"]])
+				} else {
+					assert.Equal(t, content, row[columns["详情"]])
+				}
 				contents = append(contents, content)
 				assert.Equal(t, cacheCounts[content], []string{row[columns["缓存读取tokens"]], row[columns["缓存写入tokens"]]})
 			}
@@ -97,9 +102,9 @@ func TestClickHouseOnlineLogExports(t *testing.T) {
 
 func TestClickHouseUserCursorHTTP(t *testing.T) {
 	db := setupClickHouseHTTPLogTest(t)
-	require.NoError(t, db.Exec(`INSERT INTO logs (user_id,created_at,event_id,content,other) VALUES
-		(4,1700000000,'b','first','{"admin_info":{"secret":"hidden"}}'),
-		(4,1700000000,'a','second','{}'),(5,1700000000,'z','private','{}')`).Error)
+	require.NoError(t, db.Exec(`INSERT INTO logs (user_id,created_at,event_id,content,request_id,other) VALUES
+		(4,1700000000,'b','first','first','{"admin_info":{"secret":"hidden"}}'),
+		(4,1700000000,'a','second','second','{}'),(5,1700000000,'z','private','private','{}')`).Error)
 	cursor := ""
 	for _, want := range []string{"first", "second"} {
 		rec := httptest.NewRecorder()
@@ -114,7 +119,8 @@ func TestClickHouseUserCursorHTTP(t *testing.T) {
 		require.NoError(t, common.Unmarshal(rec.Body.Bytes(), &response))
 		require.True(t, response.Success, rec.Body.String())
 		require.Len(t, response.Data.Items, 1)
-		assert.Equal(t, want, response.Data.Items[0].Content)
+		assert.Equal(t, want, response.Data.Items[0].RequestId)
+		assert.Empty(t, response.Data.Items[0].Content)
 		assert.NotContains(t, rec.Body.String(), "hidden")
 		assert.NotContains(t, rec.Body.String(), "event_id")
 		cursor = response.Data.NextCursor

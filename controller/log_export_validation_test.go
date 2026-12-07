@@ -192,8 +192,8 @@ func TestSynchronousLogExportFiltersByUpstreamRequestID(t *testing.T) {
 	db := setupLogExportValidationDB(t)
 
 	logs := []*model.Log{
-		{UserId: 42, CreatedAt: 150, UpstreamRequestId: "upstream-match", Content: "included-row"},
-		{UserId: 42, CreatedAt: 150, UpstreamRequestId: "upstream-other", Content: "excluded-row"},
+		{UserId: 42, CreatedAt: 150, UpstreamRequestId: "upstream-match", RequestId: "included-request", Content: "included-row"},
+		{UserId: 42, CreatedAt: 150, UpstreamRequestId: "upstream-other", RequestId: "excluded-request", Content: "excluded-row"},
 	}
 	require.NoError(t, db.Create(&logs).Error)
 
@@ -211,7 +211,11 @@ func TestSynchronousLogExportFiltersByUpstreamRequestID(t *testing.T) {
 			recorder := performLogExportRequest(t, test.handler, target)
 
 			require.Equal(t, http.StatusOK, recorder.Code)
-			assert.Contains(t, recorder.Body.String(), "included-row")
+			assert.Contains(t, recorder.Body.String(), "included-request")
+			assert.NotContains(t, recorder.Body.String(), "excluded-request")
+			if test.path == "/api/log/self/export" {
+				assert.NotContains(t, recorder.Body.String(), "included-row")
+			}
 			assert.NotContains(t, recorder.Body.String(), "excluded-row")
 			assert.NotContains(t, recorder.Body.String(), "上游请求ID")
 		})
@@ -245,8 +249,13 @@ func TestOnlineLogExportCacheColumns(t *testing.T) {
 			assert.Equal(t, []string{"提示词tokens", "补全tokens", "缓存读取tokens", "缓存写入tokens", "请求耗时ms"}, rows[0][tc.promptColumn:tc.promptColumn+5])
 			assert.Equal(t, []string{"60", "30"}, rows[1][tc.promptColumn+2:tc.promptColumn+4])
 			assert.Equal(t, []string{"0", "0"}, rows[2][tc.promptColumn+2:tc.promptColumn+4])
-			assert.Equal(t, "cached", rows[1][tc.columns-1])
-			assert.Equal(t, "uncached", rows[2][tc.columns-1])
+			if tc.name == "admin" {
+				assert.Equal(t, "cached", rows[1][tc.columns-1])
+				assert.Equal(t, "uncached", rows[2][tc.columns-1])
+			} else {
+				assert.Empty(t, rows[1][tc.columns-1])
+				assert.Empty(t, rows[2][tc.columns-1])
+			}
 			assert.Equal(t, "100", rows[1][tc.promptColumn])
 			assert.Equal(t, "5", rows[1][tc.promptColumn+1])
 			assert.NotContains(t, response.Body.String(), "private")

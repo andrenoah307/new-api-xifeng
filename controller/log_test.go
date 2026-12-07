@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
@@ -14,6 +15,38 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+func TestPublicLogHandlersUseWhitelist(t *testing.T) {
+	db := setupLogExportValidationDB(t)
+	require.NoError(t, db.Create(&model.Log{UserId: 42, TokenId: 23, Type: model.LogTypeConsume,
+		CreatedAt: time.Now().Unix(), ChannelId: 812, UpstreamRequestId: "private-upstream-id",
+		Other: `{"model_ratio":1.5,"cache_tokens":42,"unknown":"private","admin_info":{"use_channel":[812]}}`, Quota: 123}).Error)
+	for _, handler := range []gin.HandlerFunc{GetUserLogs, GetLogByKey} {
+		recorder := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(recorder)
+		c.Set("id", 42)
+		c.Set("token_id", 23)
+		c.Request = httptest.NewRequest(http.MethodGet, "/", nil)
+		handler(c)
+		require.Equal(t, http.StatusOK, recorder.Code)
+		var response map[string]interface{}
+		require.NoError(t, common.Unmarshal(recorder.Body.Bytes(), &response))
+		require.Equal(t, true, response["success"])
+		data := response["data"]
+		if page, ok := data.(map[string]interface{}); ok {
+			data = page["items"]
+		}
+		items, ok := data.([]interface{})
+		require.True(t, ok)
+		require.Len(t, items, 1)
+		item := items[0].(map[string]interface{})
+		assert.NotContains(t, item, "channel")
+		assert.NotContains(t, item, "channel_name")
+		assert.NotContains(t, item, "upstream_request_id")
+		assert.JSONEq(t, `{"model_ratio":1.5,"cache_tokens":42}`, item["other"].(string))
+		assert.Equal(t, float64(123), item["quota"])
+	}
+}
 
 func TestParseCachedLogTotal(t *testing.T) {
 	tests := []struct {

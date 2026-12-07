@@ -215,9 +215,10 @@ func assignDisplayLogIds(logs []*Log, startIdx int) {
 }
 
 func formatUserLogs(logs []*Log, startIdx int) {
-	FilterLogCosts(logs, false)
 	for i := range logs {
+		logs[i].ChannelId = 0
 		logs[i].ChannelName = ""
+		logs[i].UpstreamRequestId = ""
 		var otherMap map[string]interface{}
 		otherMap, _ = common.StrToMap(logs[i].Other)
 		if logs[i].Type == LogTypeError {
@@ -231,31 +232,20 @@ func formatUserLogs(logs []*Log, startIdx int) {
 			if status == 0 {
 				_, _ = fmt.Sscanf(logs[i].Content, "status_code=%d,", &status)
 			}
-			probe, _ := common.Marshal(map[string]interface{}{"error": map[string]interface{}{
-				"message": logs[i].Content, "code": otherMap["error_code"], "type": otherMap["error_type"],
-			}})
-			if _, changed := common.RedactPublicErrorJSON(probe, status, logs[i].RequestId); changed {
-				logs[i].Content = common.PublicErrorMessage(status, logs[i].RequestId)
-				logs[i].UpstreamRequestId = ""
-				otherMap["error_code"] = "upstream_error"
-				otherMap["error_type"] = "upstream_error"
-			}
+			// Raw upstream error text is not part of the public response contract.
+			logs[i].Content = common.PublicErrorMessage(status, logs[i].RequestId)
+			otherMap["status_code"] = float64(status)
+		} else {
+			// Free-form notes can contain historical retry/provider diagnostics.
+			// Public operation details are supplied only through the typed op allowlist.
+			logs[i].Content = ""
 		}
 		if otherMap != nil {
 			if _, hasAdminInfo := otherMap["admin_info"]; hasAdminInfo {
 				logs[i].Ip = ""
 			}
-			// Remove admin-only debug fields.
-			delete(otherMap, "admin_info")
-			// Remove operation-audit details (operator/route info), admin-only.
-			delete(otherMap, "audit_info")
-			// delete(otherMap, "reject_reason")
-			delete(otherMap, "stream_status")
-			delete(otherMap, "channel_name")
-			delete(otherMap, "channel_type")
-			delete(otherMap, "risk_control")
 		}
-		logs[i].Other = common.MapToJsonStr(otherMap)
+		logs[i].Other = common.MapToJsonStr(publicLogMetadata(otherMap))
 	}
 	assignDisplayLogIds(logs, startIdx)
 }

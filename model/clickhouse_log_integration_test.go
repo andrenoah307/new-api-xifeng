@@ -120,8 +120,8 @@ func TestClickHouseLogExportsApplyFiltersAcrossBatches(t *testing.T) {
 			seen := make(map[string]bool)
 			for _, row := range exported {
 				assert.Equal(t, 42, row.UserId)
-				assert.False(t, seen[row.Content], "each event must be exported once")
-				seen[row.Content] = true
+				assert.False(t, seen[row.EventID], "each event must be exported once")
+				seen[row.EventID] = true
 			}
 			assert.Equal(t, int64(1700000000), exported[0].CreatedAt)
 			assert.Equal(t, int64(1700000001), exported[len(exported)-1].CreatedAt)
@@ -248,16 +248,21 @@ func TestClickHouseLegacySchemaRequiresExplicitMigration(t *testing.T) {
 
 func TestClickHouseCursorRepeatedRequestAndUserIsolation(t *testing.T) {
 	db := setupClickHouseLogTest(t)
-	require.NoError(t, db.Exec(`INSERT INTO logs (created_at, user_id, request_id, event_id, other) VALUES
-		(1700000000, 4, 'same', 'c', '{"admin_info":{"secret":"hidden"}}'),
-		(1700000000, 4, 'same', 'b', '{}'),
-		(1700000000, 4, 'same', 'a', '{}'),
-		(1700000000, 5, 'same', 'other-user', '{}')`).Error)
+	require.NoError(t, db.Exec(`INSERT INTO logs (created_at, user_id, request_id, event_id, channel_id, other) VALUES
+		(1700000000, 4, 'same', 'c', 812, '{"admin_info":{"secret":"hidden"},"unknown":"hidden","cache_tokens":42}'),
+		(1700000000, 4, 'same', 'b', 813, '{}'),
+		(1700000000, 4, 'same', 'a', 812, '{}'),
+		(1700000000, 5, 'same', 'other-user', 813, '{}')`).Error)
 	page, err := GetUserLogsCursor(context.Background(), 4, 0, 1, 1800000000, "", "", 2, "", "", "", "")
 	require.NoError(t, err)
 	require.Len(t, page.Items, 2)
 	assert.Equal(t, "c", page.Items[0].EventID)
 	assert.NotContains(t, page.Items[0].Other, "secret")
+	assert.Zero(t, page.Items[0].ChannelId)
+	assert.JSONEq(t, `{"cache_tokens":42}`, page.Items[0].Other)
+	encoded, err := common.Marshal(PublicLogs(page.Items))
+	require.NoError(t, err)
+	assert.NotContains(t, string(encoded), `"channel"`)
 	assert.True(t, page.HasMore)
 	// A new leading row must not shift the next page as it would with OFFSET.
 	require.NoError(t, db.Exec("INSERT INTO logs (created_at, user_id, event_id) VALUES (1700000001, 4, 'new')").Error)

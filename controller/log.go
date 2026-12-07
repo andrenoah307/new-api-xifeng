@@ -173,7 +173,7 @@ func GetUserLogs(c *gin.Context) {
 			}
 			return
 		}
-		common.ApiSuccess(c, gin.H{"page": 1, "page_size": pageInfo.PageSize, "total": -1, "items": page.Items, "has_more": page.HasMore, "next_cursor": page.NextCursor})
+		common.ApiSuccess(c, gin.H{"page": 1, "page_size": pageInfo.PageSize, "total": -1, "items": model.PublicLogs(page.Items), "has_more": page.HasMore, "next_cursor": page.NextCursor})
 		return
 	}
 	logs, total, err := model.GetUserLogs(ctx, userId, logType, startTimestamp, endTimestamp, modelName, tokenName, pageInfo.GetStartIdx(), pageInfo.GetPageSize(), group, requestId, upstreamRequestId, cachedTotal)
@@ -182,7 +182,7 @@ func GetUserLogs(c *gin.Context) {
 		return
 	}
 	pageInfo.SetTotal(int(total))
-	pageInfo.SetItems(logs)
+	pageInfo.SetItems(model.PublicLogs(logs))
 	common.ApiSuccess(c, pageInfo)
 	return
 }
@@ -223,7 +223,7 @@ func GetLogByKey(c *gin.Context) {
 	c.JSON(200, gin.H{
 		"success": true,
 		"message": "",
-		"data":    logs,
+		"data":    model.PublicLogs(logs),
 	})
 }
 

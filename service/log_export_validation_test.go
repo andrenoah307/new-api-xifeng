@@ -114,12 +114,13 @@ func TestOfflineLogExportCacheColumns(t *testing.T) {
 	rows, err := csv.NewReader(strings.NewReader(strings.TrimPrefix(string(data), "\uFEFF"))).ReadAll()
 	require.NoError(t, err)
 	require.Len(t, rows, 3)
-	require.Len(t, rows[0], 14)
+	require.Len(t, rows[0], 13)
+	assert.NotContains(t, rows[0], "上游请求ID")
 	assert.Equal(t, []string{"提示词tokens", "补全tokens", "缓存读取tokens", "缓存写入tokens", "请求耗时ms"}, rows[0][5:10])
 	assert.Equal(t, []string{"60", "15"}, rows[1][7:9])
 	assert.Equal(t, []string{"0", "0"}, rows[2][7:9])
-	assert.Equal(t, "cached", rows[1][13])
-	assert.Equal(t, "uncached", rows[2][13])
+	assert.Empty(t, rows[1][12])
+	assert.Empty(t, rows[2][12])
 	assert.Equal(t, []string{"100", "5"}, rows[1][5:7])
 	assert.NotContains(t, string(data), "private")
 }
@@ -179,12 +180,14 @@ func TestLogExportWorkerAppliesTypeFilter(t *testing.T) {
 			CreatedAt: 150,
 			Type:      model.LogTypeManage,
 			Content:   "included-manage-row",
+			RequestId: "included-request",
 		},
 		{
 			UserId:    userID,
 			CreatedAt: 150,
 			Type:      model.LogTypeConsume,
 			Content:   "excluded-consume-row",
+			RequestId: "excluded-request",
 		},
 	}
 	require.NoError(t, model.DB.Create(&logs).Error)
@@ -206,6 +209,8 @@ func TestLogExportWorkerAppliesTypeFilter(t *testing.T) {
 	defer reader.Close()
 	csvData, err := io.ReadAll(reader)
 	require.NoError(t, err)
-	assert.Contains(t, string(csvData), "included-manage-row")
+	assert.Contains(t, string(csvData), "included-request")
+	assert.NotContains(t, string(csvData), "excluded-request")
+	assert.NotContains(t, string(csvData), "included-manage-row")
 	assert.NotContains(t, string(csvData), "excluded-consume-row")
 }

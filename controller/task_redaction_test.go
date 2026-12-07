@@ -45,7 +45,7 @@ func TestTasksToDtoUsesAdminProjectionOnlyForAdminRequests(t *testing.T) {
 	require.Len(t, adminDtos, 1)
 	assert.Equal(t, "", userDtos[0].Group)
 	assert.Equal(t, "internal-task-group-sentinel", adminDtos[0].Group)
-	assert.Equal(t, 734, userDtos[0].ChannelId)
+	assert.Zero(t, userDtos[0].ChannelId)
 	assert.Equal(t, 734, adminDtos[0].ChannelId)
 	assert.Equal(t, "task-user", adminDtos[0].Username)
 }

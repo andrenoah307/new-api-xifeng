@@ -76,7 +76,7 @@ func TestManageLogsAreVisibleBySubjectUsernameAndSelfQuery(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, int64(1), userTotal)
 	require.Len(t, userLogs, 1)
-	assert.Equal(t, "target quota changed", userLogs[0].Content)
+	assert.Empty(t, userLogs[0].Content)
 }
 
 func TestGetAllLogsOrderingMatchesFilterIndexes(t *testing.T) {

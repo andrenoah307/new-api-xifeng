@@ -343,6 +343,6 @@ func GetUserMidjourney(c *gin.Context) {
 		}
 	}
 	pageInfo.SetTotal(int(total))
-	pageInfo.SetItems(items)
+	pageInfo.SetItems(model.PublicMidjourneyLogs(items))
 	common.ApiSuccess(c, pageInfo)
 }

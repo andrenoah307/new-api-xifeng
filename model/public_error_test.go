@@ -21,9 +21,9 @@ func TestUserErrorLogsRedactHistoricalDetails(t *testing.T) {
 	assert.Contains(t, rows[0].Content, "local-log-id")
 	assert.Empty(t, rows[0].UpstreamRequestId)
 	assert.NotContains(t, rows[0].Other, "private-")
-	assert.Equal(t, "status_code=400, group: Extra inputs are not permitted", rows[1].Content)
+	assert.Equal(t, "请求参数有误，请检查请求内容", rows[1].Content)
 	assert.Equal(t, "请求参数有误，请检查请求内容", rows[2].Content)
-	assert.Equal(t, "group untouched", rows[3].Content)
+	assert.Empty(t, rows[3].Content)
 }
 
 func TestUserErrorExportKeepsStoredDiagnosticsAndCursor(t *testing.T) {

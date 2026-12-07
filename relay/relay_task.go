@@ -563,7 +563,6 @@ func TaskModel2Dto(task *model.Task) *dto.TaskDto {
 		TaskID:     task.TaskID,
 		Platform:   string(task.Platform),
 		UserId:     task.UserId,
-		ChannelId:  task.ChannelId,
 		Quota:      task.Quota,
 		Action:     task.Action,
 		Status:     string(task.Status),
@@ -582,5 +581,6 @@ func TaskModel2Dto(task *model.Task) *dto.TaskDto {
 func TaskModel2AdminDto(task *model.Task) *dto.TaskDto {
 	adminDto := TaskModel2Dto(task)
 	adminDto.Group = task.Group
+	adminDto.ChannelId = task.ChannelId
 	return adminDto
 }

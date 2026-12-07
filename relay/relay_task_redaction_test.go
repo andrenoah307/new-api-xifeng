@@ -29,6 +29,6 @@ func TestTaskModelDtoRedactsGroupForUsersButKeepsItForAdmins(t *testing.T) {
 
 	assert.NotContains(t, string(userJSON), `"group"`)
 	assert.Contains(t, string(adminJSON), `"group":"internal-task-group-sentinel"`)
-	assert.Contains(t, string(userJSON), `"channel_id":733`)
+	assert.NotContains(t, string(userJSON), `"channel_id"`)
 	assert.Contains(t, string(adminJSON), `"channel_id":733`)
 }
