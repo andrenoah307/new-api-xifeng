@@ -63,7 +63,7 @@ func (*StripeAdaptor) RequestAmount(c *gin.Context, req *StripePayRequest) {
 			c.JSON(http.StatusOK, gin.H{"message": "error", "data": "折扣码功能未启用"})
 			return
 		}
-		dc, err := model.ValidateDiscountCode(req.DiscountCode, id)
+		dc, err := model.ValidateDiscountCode(req.DiscountCode, id, discountCodeRiskIdentity(c))
 		if err == nil {
 			err = dc.CheckMaxAmount(decimal.NewFromInt(req.Amount))
 		}
@@ -114,7 +114,7 @@ func (*StripeAdaptor) RequestPay(c *gin.Context, req *StripePayRequest) {
 			c.JSON(http.StatusOK, gin.H{"message": "error", "data": "折扣码功能未启用"})
 			return
 		}
-		dc, err := model.ValidateDiscountCode(req.DiscountCode, id)
+		dc, err := model.ValidateDiscountCode(req.DiscountCode, id, discountCodeRiskIdentity(c))
 		if err == nil {
 			err = dc.CheckMaxAmount(decimal.NewFromInt(req.Amount))
 		}
@@ -150,7 +150,7 @@ func (*StripeAdaptor) RequestPay(c *gin.Context, req *StripePayRequest) {
 		DiscountRate:    discountRate,
 	}
 	if discountCodeId > 0 {
-		err = model.ReserveDiscountCodeTopUp(topUp)
+		err = model.ReserveDiscountCodeTopUp(topUp, discountCodeRiskIdentity(c))
 	} else {
 		err = topUp.Insert()
 	}

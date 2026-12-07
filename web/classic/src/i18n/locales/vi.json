@@ -5892,6 +5892,18 @@
     "Confirm Batch Update": "Xác nhận cập nhật hàng loạt",
     "Top-ups": "Đơn nạp tiền",
     "Verify top-up payment": "Xác minh thanh toán",
-    "Check only whether a top-up order exists and is paid.": "Chỉ kiểm tra đơn nạp tiền có tồn tại và đã thanh toán hay chưa."
+    "Check only whether a top-up order exists and is paid.": "Chỉ kiểm tra đơn nạp tiền có tồn tại và đã thanh toán hay chưa.",
+    "Discount abuse protection": "Chống lạm dụng mã giảm giá",
+    "Enable discount abuse protection": "Bật chống lạm dụng mã giảm giá",
+    "One promotional recharge per user across all codes": "Mỗi người dùng chỉ được nạp ưu đãi một lần trên mọi mã",
+    "Limit promotional recharges by IP": "Giới hạn nạp ưu đãi theo IP",
+    "Limit promotional recharges by browser device": "Giới hạn nạp ưu đãi theo trình duyệt",
+    "IP and device restriction period (days)": "Thời hạn giới hạn IP và thiết bị (ngày)",
+    "Discount attempts per user per minute": "Số lần thử mã mỗi người dùng mỗi phút",
+    "Discount attempts per IP per minute": "Số lần thử mã mỗi IP mỗi phút",
+    "Blocked user IDs (one per line)": "ID người dùng bị chặn (mỗi dòng một ID)",
+    "Blocked IP addresses (one per line)": "Địa chỉ IP bị chặn (mỗi dòng một địa chỉ)",
+    "Redis required. Restrictions apply across all discount codes; IP and device history starts when enabled.": "Cần Redis. Giới hạn áp dụng cho mọi mã; lịch sử IP và thiết bị bắt đầu từ khi bật.",
+    "Invalid user ID": "ID người dùng không hợp lệ"
   }
 }

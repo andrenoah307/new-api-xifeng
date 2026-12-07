@@ -5382,6 +5382,18 @@
     "Confirm Batch Update": "Confirmer la mise à jour groupée",
     "Top-ups": "Recharges",
     "Verify top-up payment": "Vérifier le paiement",
-    "Check only whether a top-up order exists and is paid.": "Vérifier uniquement si une commande de recharge existe et est payée."
+    "Check only whether a top-up order exists and is paid.": "Vérifier uniquement si une commande de recharge existe et est payée.",
+    "Discount abuse protection": "Protection contre les abus de codes",
+    "Enable discount abuse protection": "Activer la protection des codes",
+    "One promotional recharge per user across all codes": "Une recharge promotionnelle par utilisateur, tous codes confondus",
+    "Limit promotional recharges by IP": "Limiter les recharges promotionnelles par IP",
+    "Limit promotional recharges by browser device": "Limiter les recharges promotionnelles par navigateur",
+    "IP and device restriction period (days)": "Durée des restrictions IP et navigateur (jours)",
+    "Discount attempts per user per minute": "Tentatives par utilisateur et par minute",
+    "Discount attempts per IP per minute": "Tentatives par IP et par minute",
+    "Blocked user IDs (one per line)": "Identifiants utilisateurs bloqués (un par ligne)",
+    "Blocked IP addresses (one per line)": "Adresses IP bloquées (une par ligne)",
+    "Redis required. Restrictions apply across all discount codes; IP and device history starts when enabled.": "Redis requis. Les restrictions couvrent tous les codes ; l’historique IP et navigateur commence à l’activation.",
+    "Invalid user ID": "Identifiant utilisateur invalide"
   }
 }

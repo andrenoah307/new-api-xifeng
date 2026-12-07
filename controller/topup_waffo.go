@@ -139,7 +139,7 @@ func RequestWaffoAmount(c *gin.Context) {
 			c.JSON(http.StatusOK, gin.H{"message": "error", "data": "折扣码功能未启用"})
 			return
 		}
-		dc, err := model.ValidateDiscountCode(req.DiscountCode, c.GetInt("id"))
+		dc, err := model.ValidateDiscountCode(req.DiscountCode, c.GetInt("id"), discountCodeRiskIdentity(c))
 		if err == nil {
 			err = dc.CheckMaxAmount(decimal.NewFromInt(req.Amount))
 		}
@@ -227,7 +227,7 @@ func RequestWaffoPay(c *gin.Context) {
 			c.JSON(http.StatusOK, gin.H{"message": "error", "data": "折扣码功能未启用"})
 			return
 		}
-		dc, err := model.ValidateDiscountCode(req.DiscountCode, id)
+		dc, err := model.ValidateDiscountCode(req.DiscountCode, id, discountCodeRiskIdentity(c))
 		if err == nil {
 			err = dc.CheckMaxAmount(decimal.NewFromInt(req.Amount))
 		}
@@ -271,7 +271,7 @@ func RequestWaffoPay(c *gin.Context) {
 		DiscountRate:    discountRate,
 	}
 	if discountCodeId > 0 {
-		err = model.ReserveDiscountCodeTopUp(topUp)
+		err = model.ReserveDiscountCodeTopUp(topUp, discountCodeRiskIdentity(c))
 	} else {
 		err = topUp.Insert()
 	}

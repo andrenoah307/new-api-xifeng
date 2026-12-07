@@ -93,6 +93,7 @@ const OperationSetting = () => {
 
     /* 折扣码设置 */
     'discount_code_setting.enabled': false,
+    'discount_code_setting.risk_control': '',
 
     /* 令牌设置 */
     'token_setting.max_user_tokens': 1000,

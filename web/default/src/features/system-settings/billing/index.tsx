@@ -112,6 +112,7 @@ const defaultBillingSettings: BillingSettings = {
   'checkin_setting.min_quota': 1000,
   'checkin_setting.max_quota': 10000,
   'discount_code_setting.enabled': false,
+  'discount_code_setting.risk_control': '',
 }
 
 export function BillingSettings() {

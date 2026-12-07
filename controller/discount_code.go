@@ -219,7 +219,7 @@ func ValidateUserDiscountCode(c *gin.Context) {
 		return
 	}
 	userId := c.GetInt("id")
-	dc, err := model.ValidateDiscountCode(req.Code, userId)
+	dc, err := model.ValidateDiscountCode(req.Code, userId, discountCodeRiskIdentity(c))
 	if err != nil {
 		c.JSON(http.StatusOK, gin.H{"success": false, "message": err.Error()})
 		return

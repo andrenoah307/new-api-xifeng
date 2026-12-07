@@ -157,7 +157,10 @@ func DeleteDiscountCodeById(id int) error {
 
 // ValidateDiscountCode checks if a discount code is valid for the given user.
 // Does NOT increment usage — call RecordDiscountCodeUsage after payment succeeds.
-func ValidateDiscountCode(code string, userId int) (*DiscountCode, error) {
+func ValidateDiscountCode(code string, userId int, identity ...DiscountCodeRiskIdentity) (*DiscountCode, error) {
+	if _, err := checkDiscountCodeRisk(userId, identity, ""); err != nil {
+		return nil, err
+	}
 	if code == "" {
 		return nil, errors.New("未提供折扣码")
 	}
@@ -280,8 +283,28 @@ func (dc *DiscountCode) CheckMaxAmount(amount decimal.Decimal) error {
 }
 
 // ReserveDiscountCodeTopUp serializes availability checks and order creation on the code row.
-func ReserveDiscountCodeTopUp(topUp *TopUp) error {
-	return DB.Transaction(func(tx *gorm.DB) error {
+func ReserveDiscountCodeTopUp(topUp *TopUp, identity ...DiscountCodeRiskIdentity) error {
+	if topUp == nil || topUp.TradeNo == "" {
+		return errors.New("invalid discount order")
+	}
+	release, err := checkDiscountCodeRisk(topUp.UserId, identity, topUp.TradeNo)
+	if err != nil {
+		return err
+	}
+	err = DB.Transaction(func(tx *gorm.DB) error {
+		policy, err := operation_setting.GetDiscountCodeRiskPolicy()
+		if err != nil {
+			return discountRiskUnavailable
+		}
+		if policy.Enabled && policy.FirstDiscountOnly {
+			var user User
+			if err := lockForUpdate(tx).Select("id").First(&user, topUp.UserId).Error; err != nil {
+				return err
+			}
+			if err := discountRiskUserEligible(tx, topUp.UserId, common.GetTimestamp()); err != nil {
+				return err
+			}
+		}
 		var dc DiscountCode
 		if err := lockForUpdate(tx).First(&dc, topUp.DiscountCodeId).Error; err != nil {
 			if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -294,6 +317,10 @@ func ReserveDiscountCodeTopUp(topUp *TopUp) error {
 		}
 		return tx.Create(topUp).Error
 	})
+	if err != nil {
+		release()
+	}
+	return err
 }
 
 func GetDiscountCodeUserCount(tx *gorm.DB, discountCodeId int, userId int, now int64) (int64, error) {

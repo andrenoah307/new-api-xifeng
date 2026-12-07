@@ -215,6 +215,7 @@ const BILLING_SECTIONS = [
       <DiscountCodeSettingsSection
         defaultValues={{
           enabled: settings['discount_code_setting.enabled'],
+          riskControl: settings['discount_code_setting.risk_control'],
         }}
       />
     ),

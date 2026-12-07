@@ -3,7 +3,8 @@ package operation_setting
 import "github.com/QuantumNous/new-api/setting/config"
 
 type DiscountCodeSetting struct {
-	Enabled bool `json:"enabled"`
+	Enabled     bool   `json:"enabled"`
+	RiskControl string `json:"risk_control"`
 }
 
 var discountCodeSetting = DiscountCodeSetting{Enabled: false}

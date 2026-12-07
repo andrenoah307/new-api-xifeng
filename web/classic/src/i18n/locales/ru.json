@@ -5403,6 +5403,18 @@
     "Confirm Batch Update": "Подтвердить массовое обновление",
     "Top-ups": "Пополнения",
     "Verify top-up payment": "Проверить оплату",
-    "Check only whether a top-up order exists and is paid.": "Проверить только наличие заказа на пополнение и факт его оплаты."
+    "Check only whether a top-up order exists and is paid.": "Проверить только наличие заказа на пополнение и факт его оплаты.",
+    "Discount abuse protection": "Защита от злоупотребления промокодами",
+    "Enable discount abuse protection": "Включить защиту промокодов",
+    "One promotional recharge per user across all codes": "Одна льготная оплата на пользователя для всех кодов",
+    "Limit promotional recharges by IP": "Ограничить льготные оплаты по IP",
+    "Limit promotional recharges by browser device": "Ограничить льготные оплаты по браузеру",
+    "IP and device restriction period (days)": "Срок ограничений IP и устройства (дни)",
+    "Discount attempts per user per minute": "Попытки применения кода на пользователя в минуту",
+    "Discount attempts per IP per minute": "Попытки применения кода на IP в минуту",
+    "Blocked user IDs (one per line)": "Заблокированные ID пользователей (по одному в строке)",
+    "Blocked IP addresses (one per line)": "Заблокированные IP-адреса (по одному в строке)",
+    "Redis required. Restrictions apply across all discount codes; IP and device history starts when enabled.": "Требуется Redis. Ограничения действуют для всех кодов; история IP и устройств ведётся с момента включения.",
+    "Invalid user ID": "Некорректный ID пользователя"
   }
 }

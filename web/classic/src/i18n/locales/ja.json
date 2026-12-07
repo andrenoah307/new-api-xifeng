@@ -5349,6 +5349,18 @@
     "Confirm Batch Update": "一括更新を確認",
     "Top-ups": "チャージ注文",
     "Verify top-up payment": "チャージの支払いを確認",
-    "Check only whether a top-up order exists and is paid.": "チャージ注文の有無と支払い済みかどうかのみを確認します。"
+    "Check only whether a top-up order exists and is paid.": "チャージ注文の有無と支払い済みかどうかのみを確認します。",
+    "Discount abuse protection": "割引コードの不正利用対策",
+    "Enable discount abuse protection": "割引コードの不正利用対策を有効化",
+    "One promotional recharge per user across all codes": "全コードを通じてユーザーごとの割引チャージを1回に制限",
+    "Limit promotional recharges by IP": "同一IPの割引チャージを制限",
+    "Limit promotional recharges by browser device": "同一ブラウザー端末の割引チャージを制限",
+    "IP and device restriction period (days)": "IP・端末の制限期間（日）",
+    "Discount attempts per user per minute": "ユーザーごとの毎分の割引申請回数",
+    "Discount attempts per IP per minute": "IPごとの毎分の割引申請回数",
+    "Blocked user IDs (one per line)": "割引を禁止するユーザーID（1行に1つ）",
+    "Blocked IP addresses (one per line)": "割引を禁止するIP（1行に1つ）",
+    "Redis required. Restrictions apply across all discount codes; IP and device history starts when enabled.": "Redisが必要です。制限は全割引コードに適用され、IPと端末の履歴は有効化後から記録されます。",
+    "Invalid user ID": "無効なユーザーID"
   }
 }

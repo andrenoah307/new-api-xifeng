@@ -5608,6 +5608,18 @@
     "Confirm Batch Update": "Confirm Batch Update",
     "Top-ups": "Top-ups",
     "Verify top-up payment": "Verify top-up payment",
-    "Check only whether a top-up order exists and is paid.": "Check only whether a top-up order exists and is paid."
+    "Check only whether a top-up order exists and is paid.": "Check only whether a top-up order exists and is paid.",
+    "Discount abuse protection": "Discount abuse protection",
+    "Enable discount abuse protection": "Enable discount abuse protection",
+    "One promotional recharge per user across all codes": "One promotional recharge per user across all codes",
+    "Limit promotional recharges by IP": "Limit promotional recharges by IP",
+    "Limit promotional recharges by browser device": "Limit promotional recharges by browser device",
+    "IP and device restriction period (days)": "IP and device restriction period (days)",
+    "Discount attempts per user per minute": "Discount attempts per user per minute",
+    "Discount attempts per IP per minute": "Discount attempts per IP per minute",
+    "Blocked user IDs (one per line)": "Blocked user IDs (one per line)",
+    "Blocked IP addresses (one per line)": "Blocked IP addresses (one per line)",
+    "Redis required. Restrictions apply across all discount codes; IP and device history starts when enabled.": "Redis required. Restrictions apply across all discount codes; IP and device history starts when enabled.",
+    "Invalid user ID": "Invalid user ID"
   }
 }

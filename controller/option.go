@@ -145,6 +145,17 @@ func applyOptionUpdate(c *gin.Context, key string, value any) error {
 		}
 	}
 	switch option.Key {
+	case "discount_code_setting.risk_control":
+		policy, parseErr := operation_setting.ParseDiscountCodeRiskPolicy(option.Value.(string))
+		if parseErr != nil {
+			return parseErr
+		}
+		if policy.Enabled && (!common.RedisEnabled || common.RDB == nil) {
+			return errors.New("Redis is required for discount risk control")
+		}
+		if policy.Enabled && !operation_setting.DiscountCodeRiskHasStableSecret() {
+			return errors.New("a persistent CRYPTO_SECRET or SESSION_SECRET is required for discount risk control")
+		}
 	case common.UpstreamErrorMessagesOption:
 		parsed, parseErr := common.ParseUpstreamErrorMessages(option.Value.(string))
 		if parseErr != nil {

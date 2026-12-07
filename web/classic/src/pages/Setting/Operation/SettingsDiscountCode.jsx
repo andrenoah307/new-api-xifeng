@@ -8,6 +8,7 @@ import {
   showWarning,
 } from '../../../helpers';
 import { useTranslation } from 'react-i18next';
+import SettingsDiscountRisk from './SettingsDiscountRisk';
 
 export default function SettingsDiscountCode(props) {
   const { t } = useTranslation();
@@ -100,6 +101,11 @@ export default function SettingsDiscountCode(props) {
           </Form.Section>
         </Form>
       </Spin>
+      <SettingsDiscountRisk
+        key={props.options['discount_code_setting.risk_control']}
+        value={props.options['discount_code_setting.risk_control']}
+        refresh={props.refresh}
+      />
     </>
   );
 }

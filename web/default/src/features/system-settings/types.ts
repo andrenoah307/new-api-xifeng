@@ -354,6 +354,7 @@ export type BillingSettings = {
   'checkin_setting.min_quota': number
   'checkin_setting.max_quota': number
   'discount_code_setting.enabled': boolean
+  'discount_code_setting.risk_control': string
 }
 
 export type OperationsSettings = {
