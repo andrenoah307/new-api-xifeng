@@ -30,7 +30,7 @@ export default function SettingsDiscountRisk(props) {
     ['ip_attempts_per_minute', t('Discount attempts per IP per minute'), 10000],
   ];
   async function submit(values) {
-    const ids = values.blocked_user_ids
+    const ids = (values.blocked_user_ids ?? '')
       .split(/[\s,]+/)
       .filter(Boolean)
       .map(Number);
@@ -45,7 +45,9 @@ export default function SettingsDiscountRisk(props) {
         value: JSON.stringify({
           ...values,
           blocked_user_ids: ids,
-          blocked_ips: values.blocked_ips.split(/[\s,]+/).filter(Boolean),
+          blocked_ips: (values.blocked_ips ?? '')
+            .split(/[\s,]+/)
+            .filter(Boolean),
         }),
       });
       if (!response.data.success) {
