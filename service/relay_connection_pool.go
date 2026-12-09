@@ -23,26 +23,37 @@ import (
 
 type relayPoolConfig struct {
 	min, max, idle int
+	globalMax      int
 	h2c            bool
 }
 
 func readRelayPoolConfig() (relayPoolConfig, error) {
-	cfg := relayPoolConfig{}
+	cfg := relayPoolConfig{globalMax: 65536}
 	for name, dst := range map[string]*int{
-		"RELAY_TCP_MIN_CONNS":  &cfg.min,
-		"RELAY_TCP_MAX_CONNS":  &cfg.max,
-		"RELAY_TCP_IDLE_CONNS": &cfg.idle,
+		"RELAY_TCP_MIN_CONNS":        &cfg.min,
+		"RELAY_TCP_MAX_CONNS":        &cfg.max,
+		"RELAY_TCP_IDLE_CONNS":       &cfg.idle,
+		"RELAY_TCP_GLOBAL_MAX_CONNS": &cfg.globalMax,
 	} {
 		if raw := os.Getenv(name); raw != "" {
 			n, err := strconv.Atoi(raw)
-			if err != nil || n < 0 || n > 1024 {
-				return cfg, fmt.Errorf("%s must be between 0 and 1024", name)
+			lower, upper := 0, 1024
+			if name == "RELAY_TCP_MAX_CONNS" {
+				upper = 65536
+			} else if name == "RELAY_TCP_GLOBAL_MAX_CONNS" {
+				lower, upper = 1, 1048576
+			}
+			if err != nil || n < lower || n > upper {
+				return cfg, fmt.Errorf("%s must be between %d and %d", name, lower, upper)
 			}
 			*dst = n
 		}
 	}
 	if cfg.min > cfg.max || cfg.idle > cfg.max {
 		return cfg, errors.New("RELAY_TCP_MIN_CONNS and RELAY_TCP_IDLE_CONNS must not exceed RELAY_TCP_MAX_CONNS")
+	}
+	if cfg.max > cfg.globalMax {
+		return cfg, errors.New("RELAY_TCP_MAX_CONNS must not exceed RELAY_TCP_GLOBAL_MAX_CONNS")
 	}
 	cfg.h2c = true
 	if raw := os.Getenv("RELAY_H2C_ENABLED"); raw != "" {
@@ -398,7 +409,7 @@ func StartRelayConnectionManager() (func(), error) {
 	if cfg.max == 0 {
 		return func() {}, nil
 	}
-	m := &relayConnectionManager{entries: make(map[string]*managedRelayTransport), cfg: cfg, budget: make(chan struct{}, 4096)}
+	m := &relayConnectionManager{entries: make(map[string]*managedRelayTransport), cfg: cfg, budget: make(chan struct{}, cfg.globalMax)}
 	ctx, cancel := context.WithCancel(context.Background())
 	m.syncChannels()
 	relayConnections.Store(m)

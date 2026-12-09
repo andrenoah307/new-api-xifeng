@@ -187,6 +187,7 @@ func TestRelayPoolConfigValidation(t *testing.T) {
 	}{
 		{"disabled", "0", "0", "0", "true", true},
 		{"enabled", "2", "8", "3", "true", true},
+		{"large origin", "16", "65536", "16", "true", true},
 		{"min exceeds max", "9", "8", "1", "true", false},
 		{"idle exceeds max", "1", "8", "9", "true", false},
 		{"negative", "-1", "8", "1", "true", false},
@@ -205,6 +206,24 @@ func TestRelayPoolConfigValidation(t *testing.T) {
 				require.Error(t, err)
 			}
 		})
+	}
+}
+
+func TestRelayPoolGlobalConfig(t *testing.T) {
+	t.Setenv("RELAY_TCP_MIN_CONNS", "16")
+	t.Setenv("RELAY_TCP_MAX_CONNS", "10000")
+	t.Setenv("RELAY_TCP_IDLE_CONNS", "16")
+	t.Setenv("RELAY_H2C_ENABLED", "true")
+	for value, expected := range map[string]int{"": 65536, "65536": 65536, "131072": 131072, "1048576": 1048576} {
+		t.Setenv("RELAY_TCP_GLOBAL_MAX_CONNS", value)
+		cfg, err := readRelayPoolConfig()
+		require.NoError(t, err)
+		assert.Equal(t, expected, cfg.globalMax)
+	}
+	for _, value := range []string{"0", "-1", "9999", "1048577", "invalid"} {
+		t.Setenv("RELAY_TCP_GLOBAL_MAX_CONNS", value)
+		_, err := readRelayPoolConfig()
+		require.Error(t, err, "global limit %q", value)
 	}
 }
 
