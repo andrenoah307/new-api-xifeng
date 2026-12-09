@@ -415,6 +415,82 @@ func TestTCPReserveRejectsClosedSpareBeforeRequest(t *testing.T) {
 	assert.Zero(t, pool.total)
 }
 
+func TestTCPReserveClosedSpareBacksOffWithoutBlockingDemand(t *testing.T) {
+	for _, onBorrow := range []bool{false, true} {
+		t.Run(strconv.FormatBool(onBorrow), func(t *testing.T) {
+			pool := newTCPReserve(relayPoolConfig{min: 1, max: 3}, "test:80", make(chan struct{}, 3))
+			t.Cleanup(pool.close)
+			var peers []net.Conn
+			pool.dial = func(context.Context, string, string) (net.Conn, error) {
+				client, peer := net.Pipe()
+				peers = append(peers, peer)
+				t.Cleanup(func() { _ = peer.Close() })
+				return client, nil
+			}
+			pool.maintain(context.Background())
+			require.NoError(t, peers[0].Close())
+			if onBorrow {
+				conn, err := pool.DialContext(context.Background(), "tcp", pool.address)
+				require.NoError(t, err)
+				require.NoError(t, conn.Close())
+			}
+			before := len(peers)
+			pool.maintain(context.Background())
+			pool.maintain(context.Background())
+			assert.Len(t, peers, before, "successful TCP dials must not cause immediate replacement of unusable spares")
+			assert.EqualValues(t, 1, pool.unhealthy.Load())
+			conn, err := pool.DialContext(context.Background(), "tcp", pool.address)
+			require.NoError(t, err, "real requests can dial during speculative warm-up backoff")
+			require.NoError(t, conn.Close())
+			assert.Len(t, peers, before+1)
+			assert.Empty(t, pool.budget)
+		})
+	}
+}
+
+func TestTCPReserveRepeatedUnusedClosureBackoffAndRecovery(t *testing.T) {
+	pool := newTCPReserve(relayPoolConfig{min: 1, max: 2}, "test:80", make(chan struct{}, 2))
+	t.Cleanup(pool.close)
+	var peer net.Conn
+	pool.dial = func(context.Context, string, string) (net.Conn, error) {
+		client, server := net.Pipe()
+		peer = server
+		t.Cleanup(func() { _ = server.Close() })
+		return client, nil
+	}
+	for i, seconds := range []int{5, 10, 20, 40, 80, 160, 300, 300} {
+		pool.nextSpareWarm = time.Time{} // Advance beyond the previous cooldown without sleeping.
+		pool.maintain(context.Background())
+		require.NoError(t, peer.Close())
+		pool.maintain(context.Background())
+		assert.Equal(t, time.Duration(seconds)*time.Second, pool.spareBackoff)
+		assert.EqualValues(t, i+1, pool.dials.Load(), "a successful TCP dial alone must not reset closure backoff")
+		assert.Empty(t, pool.budget)
+	}
+	pool.nextSpareWarm = time.Time{}
+	pool.maintain(context.Background())
+	conn, err := pool.DialContext(context.Background(), "tcp", pool.address)
+	require.NoError(t, err)
+	defer conn.Close()
+	assert.Zero(t, pool.spareBackoff, "a usable spare restores gradual warm-up")
+}
+
+func TestTCPReserveCanceledMaintenanceDoesNotMarkSpareUnhealthy(t *testing.T) {
+	pool := newTCPReserve(relayPoolConfig{min: 1, max: 2}, "test:80", make(chan struct{}, 2))
+	t.Cleanup(pool.close)
+	client, peer := net.Pipe()
+	t.Cleanup(func() { _ = peer.Close() })
+	pool.dial = func(context.Context, string, string) (net.Conn, error) { return client, nil }
+	pool.maintain(context.Background())
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	pool.maintain(ctx)
+	assert.Zero(t, pool.unhealthy.Load())
+	conn, err := pool.DialContext(context.Background(), "tcp", pool.address)
+	require.NoError(t, err)
+	require.NoError(t, conn.Close())
+}
+
 func TestManagedRelayHTTPSPreservesALPN(t *testing.T) {
 	server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_, _ = io.WriteString(w, r.Proto)

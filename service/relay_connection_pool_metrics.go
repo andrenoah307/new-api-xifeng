@@ -25,6 +25,10 @@ type relayPoolOriginSnapshot struct {
 	UnhealthyClosed       uint64 `json:"unhealthy_closed"`
 	RoundTrips            uint64 `json:"round_trips"`
 	HTTPReusedAssignments uint64 `json:"http_reused_assignments"`
+	SpareBackoffSeconds   int64  `json:"spare_backoff_seconds"`
+	NextSpareWarmAt       int64  `json:"next_spare_warm_at"`
+	LastUnhealthyReason   string `json:"last_unhealthy_reason,omitempty"`
+	LastUnhealthyAgeMS    int64  `json:"last_unhealthy_age_ms"`
 }
 
 type relayPoolSnapshot struct {
@@ -51,6 +55,12 @@ func (m *relayConnectionManager) metricsSnapshot(now time.Time) relayPoolSnapsho
 		p := tr.pool
 		p.mu.Lock()
 		r := relayPoolOriginSnapshot{Origin: origin, Retired: tr.retired.Load(), Total: p.total, Spare: len(p.spare)}
+		r.SpareBackoffSeconds = int64(p.spareBackoff / time.Second)
+		if !p.nextSpareWarm.IsZero() {
+			r.NextSpareWarmAt = p.nextSpareWarm.Unix()
+		}
+		r.LastUnhealthyReason = p.lastUnhealthyReason
+		r.LastUnhealthyAgeMS = p.lastUnhealthyAge.Milliseconds()
 		p.mu.Unlock()
 		r.Protocol = "https_alpn"
 		if tr.cleartext {

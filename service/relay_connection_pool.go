@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"net/http/httptrace"
@@ -71,30 +72,36 @@ func readRelayPoolConfig() (relayPoolConfig, error) {
 // tcpReserve owns only never-used connections. Once handed to Transport, a
 // connection is counted until Close, but is never returned to the raw reserve.
 type tcpReserve struct {
-	mu         sync.Mutex
-	cfg        relayPoolConfig
-	address    string
-	total      int // includes in-progress dials, reserved and Transport-owned sockets
-	spare      []*reserveConn
-	changed    chan struct{}
-	closed     bool
-	nextWarm   time.Time
-	backoff    time.Duration
-	budget     chan struct{}
-	dial       func(context.Context, string, string) (net.Conn, error)
-	dialing    atomic.Int64
-	waiters    atomic.Int64
-	dials      atomic.Uint64
-	dialErrors atomic.Uint64
-	spareHits  atomic.Uint64
-	unhealthy  atomic.Uint64
+	mu                  sync.Mutex
+	cfg                 relayPoolConfig
+	address             string
+	total               int // includes in-progress dials, reserved and Transport-owned sockets
+	spare               []*reserveConn
+	changed             chan struct{}
+	closed              bool
+	nextWarm            time.Time
+	backoff             time.Duration
+	spareBackoff        time.Duration
+	nextSpareWarm       time.Time
+	lastUnhealthyReason string
+	lastUnhealthyAge    time.Duration
+	budget              chan struct{}
+	dial                func(context.Context, string, string) (net.Conn, error)
+	dialing             atomic.Int64
+	waiters             atomic.Int64
+	dials               atomic.Uint64
+	dialErrors          atomic.Uint64
+	spareHits           atomic.Uint64
+	unhealthy           atomic.Uint64
 }
 
 type reserveConn struct {
 	net.Conn
-	pool    *tcpReserve
-	once    sync.Once
-	preface []byte
+	pool      *tcpReserve
+	once      sync.Once
+	preface   []byte
+	createdAt time.Time
+	rejection string
 }
 
 func (c *reserveConn) Read(b []byte) (int, error) {
@@ -119,9 +126,11 @@ func (c *reserveConn) Close() error {
 // for Transport, with a fixed bound, while continuing to detect EOF/RST.
 func (c *reserveConn) healthy() bool {
 	const maxEarlyBytes = 32 << 10
+	c.rejection = "early_data_limit"
 	if len(c.preface) >= maxEarlyBytes {
 		return false
 	}
+	c.rejection = "deadline_error"
 	if err := c.SetReadDeadline(time.Now().Add(time.Millisecond)); err != nil {
 		return false
 	}
@@ -130,9 +139,17 @@ func (c *reserveConn) healthy() bool {
 	c.preface = append(c.preface, peek[:n]...)
 	resetErr := c.SetReadDeadline(time.Time{})
 	var timeout net.Error
-	if resetErr != nil || (err != nil && !(errors.As(err, &timeout) && timeout.Timeout())) {
+	if resetErr != nil {
 		return false
 	}
+	if err != nil && !(errors.As(err, &timeout) && timeout.Timeout()) {
+		c.rejection = "read_error"
+		if errors.Is(err, io.EOF) {
+			c.rejection = "peer_eof"
+		}
+		return false
+	}
+	c.rejection = "unexpected_early_data"
 	if len(c.preface) == 0 {
 		return true
 	}
@@ -182,7 +199,23 @@ func (p *tcpReserve) connect(ctx context.Context) (*reserveConn, error) {
 		p.mu.Unlock()
 		return nil, err
 	}
-	return &reserveConn{Conn: conn, pool: p}, nil
+	return &reserveConn{Conn: conn, pool: p, createdAt: time.Now()}, nil
+}
+
+// TCP connect success does not mean the peer will retain an unused socket.
+// Back off speculative replacements independently from request-driven dials.
+func (p *tcpReserve) rejectSpare(conn *reserveConn) {
+	p.unhealthy.Add(1)
+	now := time.Now()
+	p.mu.Lock()
+	p.lastUnhealthyReason = conn.rejection
+	p.lastUnhealthyAge = max(0, now.Sub(conn.createdAt))
+	if !now.Before(p.nextSpareWarm) {
+		p.spareBackoff = min(5*time.Minute, max(5*time.Second, 2*p.spareBackoff))
+		p.nextSpareWarm = now.Add(p.spareBackoff)
+	}
+	p.mu.Unlock()
+	_ = conn.Close()
 }
 
 func (p *tcpReserve) DialContext(ctx context.Context, network, address string) (net.Conn, error) {
@@ -203,11 +236,13 @@ func (p *tcpReserve) DialContext(ctx context.Context, network, address string) (
 			p.spare = p.spare[:n-1]
 			p.mu.Unlock()
 			if !conn.healthy() {
-				p.unhealthy.Add(1)
-				_ = conn.Close()
+				p.rejectSpare(conn)
 				continue
 			}
 			p.spareHits.Add(1)
+			p.mu.Lock()
+			p.spareBackoff = 0
+			p.mu.Unlock()
 			return conn, nil
 		}
 		if p.total < p.cfg.max {
@@ -246,11 +281,10 @@ func (p *tcpReserve) maintain(ctx context.Context) {
 	p.mu.Unlock()
 	var healthy []*reserveConn
 	for _, conn := range checking {
-		if ctx.Err() == nil && conn.healthy() {
+		if ctx.Err() != nil || conn.healthy() {
 			healthy = append(healthy, conn)
 		} else {
-			p.unhealthy.Add(1)
-			_ = conn.Close()
+			p.rejectSpare(conn)
 		}
 	}
 	p.mu.Lock()
@@ -272,7 +306,7 @@ func (p *tcpReserve) maintain(ctx context.Context) {
 		_ = conn.Close()
 	}
 	p.mu.Lock()
-	if ctx.Err() != nil || p.closed || len(p.spare) >= target || p.total >= p.cfg.max || time.Now().Before(p.nextWarm) {
+	if ctx.Err() != nil || p.closed || len(p.spare) >= target || p.total >= p.cfg.max || time.Now().Before(p.nextWarm) || time.Now().Before(p.nextSpareWarm) {
 		p.mu.Unlock()
 		return
 	}
