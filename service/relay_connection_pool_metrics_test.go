@@ -15,14 +15,21 @@ import (
 func TestRelayPoolRedisHistoryAndExpiry(t *testing.T) {
 	r := miniredis.RunT(t)
 	usePressureCoolingRuntimeRedis(t, r)
-	cfg := relayPoolConfig{max: 4, idle: 1, globalMax: 8}
+	cfg := relayPoolConfig{max: 4, idle: 2, globalMax: 8}
 	budget := make(chan struct{}, 8)
 	tr := newManagedRelayTransport(cfg, "example.test:80", budget)
 	tr.cleartext = true
 	tr.protocol.Store(2)
 	client, peer := net.Pipe()
 	t.Cleanup(func() { tr.pool.close(); client.Close(); peer.Close() })
-	tr.pool.dial = func(context.Context, string, string) (net.Conn, error) { return client, nil }
+	tr.pool.dial = func(context.Context, string, string) (net.Conn, error) {
+		if tr.pool.dials.Load() == 1 {
+			return client, nil
+		}
+		conn, other := net.Pipe()
+		t.Cleanup(func() { _ = other.Close() })
+		return conn, nil
+	}
 	tr.pool.maintain(context.Background())
 	m := &relayConnectionManager{instance: "instance-a", cfg: cfg, budget: budget, entries: map[string]*managedRelayTransport{"http://example.test:80": tr}}
 	now := time.Unix(6000, 0)
@@ -41,6 +48,7 @@ func TestRelayPoolRedisHistoryAndExpiry(t *testing.T) {
 	assert.EqualValues(t, 1, snapshot.Origins[0].DialAttempts)
 	assert.Equal(t, 24*time.Hour, r.TTL(latest))
 	assert.Equal(t, 24*time.Hour, r.TTL(oldMinute))
+	tr.pool.maintain(context.Background())
 	require.NoError(t, peer.Close())
 	tr.pool.maintain(context.Background())
 	require.NoError(t, m.publishMetrics(context.Background(), now.Add(time.Second)))
@@ -51,7 +59,7 @@ func TestRelayPoolRedisHistoryAndExpiry(t *testing.T) {
 	assert.EqualValues(t, 1, snapshot.Origins[0].UnhealthyClosed)
 	assert.EqualValues(t, 5, snapshot.Origins[0].SpareBackoffSeconds)
 	assert.Positive(t, snapshot.Origins[0].NextSpareWarmAt)
-	assert.Zero(t, snapshot.Origins[0].Total)
+	assert.Equal(t, 1, snapshot.Origins[0].Total)
 	r.FastForward(time.Minute)
 	tr.pool.close()
 	require.NoError(t, m.publishMetrics(context.Background(), now.Add(time.Minute)))

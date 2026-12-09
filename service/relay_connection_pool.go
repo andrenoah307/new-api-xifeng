@@ -272,8 +272,9 @@ func (p *tcpReserve) DialContext(ctx context.Context, network, address string) (
 	}
 }
 
-// maintain makes at most one speculative dial per tick. Failure backs off;
-// it never drains or closes a connection already handed to HTTP Transport.
+// maintain makes at most one speculative dial per tick. Failure backs off
+// while a spare remains; an empty reserve always attempts replenishment.
+// It never drains or closes a connection already handed to HTTP Transport.
 func (p *tcpReserve) maintain(ctx context.Context) {
 	p.mu.Lock()
 	checking := p.spare
@@ -306,7 +307,8 @@ func (p *tcpReserve) maintain(ctx context.Context) {
 		_ = conn.Close()
 	}
 	p.mu.Lock()
-	if ctx.Err() != nil || p.closed || len(p.spare) >= target || p.total >= p.cfg.max || time.Now().Before(p.nextWarm) || time.Now().Before(p.nextSpareWarm) {
+	backingOff := len(p.spare) > 0 && (time.Now().Before(p.nextWarm) || time.Now().Before(p.nextSpareWarm))
+	if ctx.Err() != nil || p.closed || len(p.spare) >= target || p.total >= p.cfg.max || backingOff {
 		p.mu.Unlock()
 		return
 	}
@@ -654,9 +656,12 @@ func (m *relayConnectionManager) maintain(ctx context.Context) {
 			defer wg.Done()
 			defer func() { <-workers }()
 			tr.pool.mu.Lock()
-			backingOff := time.Now().Before(tr.pool.nextWarm)
+			backingOff := len(tr.pool.spare) > 0 && time.Now().Before(tr.pool.nextWarm)
 			tr.pool.mu.Unlock()
 			if backingOff {
+				// A recorded spare may have closed since the last tick. Check it
+				// before letting cooldown suppress empty-reserve replenishment.
+				tr.pool.maintain(ctx)
 				return
 			}
 			if tr.cleartext && tr.pool.cfg.h2c {
