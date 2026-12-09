@@ -723,6 +723,7 @@ func doRequestWithTimeouts(c *gin.Context, req *http.Request, info *common.Relay
 		}
 	} else {
 		client = service.GetHttpClient()
+		client = service.ManagedRelayClient(req, client)
 	}
 
 	var stopPinger context.CancelFunc
@@ -805,9 +806,8 @@ func DoTaskApiRequest(a TaskAdaptor, c *gin.Context, info *common.RelayInfo, req
 		return nil, fmt.Errorf("new request failed: %w", err)
 	}
 	applyUpstreamContentLength(req, info)
-	req.GetBody = func() (io.ReadCloser, error) {
-		return io.NopCloser(requestBody), nil
-	}
+	// Keep net/http's independent body snapshots. Opaque readers must remain
+	// non-replayable instead of returning the same already-consumed reader.
 
 	err = a.BuildRequestHeader(c, req, info)
 	if err != nil {

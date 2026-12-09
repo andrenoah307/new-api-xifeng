@@ -1,8 +1,10 @@
 package channel
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -20,6 +22,56 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+type replayContractTaskAdaptor struct {
+	TaskAdaptor
+	request *http.Request
+	stop    error
+}
+
+func (a *replayContractTaskAdaptor) BuildRequestURL(*relaycommon.RelayInfo) (string, error) {
+	return "http://upstream.invalid/task", nil
+}
+
+func (a *replayContractTaskAdaptor) BuildRequestHeader(_ *gin.Context, req *http.Request, _ *relaycommon.RelayInfo) error {
+	a.request = req
+	return a.stop
+}
+
+func TestTaskRequestReplayUsesIndependentBody(t *testing.T) {
+	for _, replayable := range []bool{true, false} {
+		t.Run(fmt.Sprint(replayable), func(t *testing.T) {
+			payload := []byte("complete task payload")
+			var body io.Reader = bytes.NewReader(payload)
+			if !replayable {
+				body = io.LimitReader(body, int64(len(payload)))
+			}
+			c, _ := gin.CreateTestContext(httptest.NewRecorder())
+			c.Request = httptest.NewRequest(http.MethodPost, "/task", nil)
+			stop := errors.New("capture before network")
+			a := &replayContractTaskAdaptor{stop: stop}
+			_, err := DoTaskApiRequest(a, c, &relaycommon.RelayInfo{}, body)
+			require.ErrorIs(t, err, stop)
+			require.NotNil(t, a.request)
+			original, err := io.ReadAll(a.request.Body)
+			require.NoError(t, err)
+			assert.Equal(t, payload, original)
+			if !replayable {
+				assert.Nil(t, a.request.GetBody)
+				return
+			}
+			require.NotNil(t, a.request.GetBody)
+			for range 2 {
+				copy, err := a.request.GetBody()
+				require.NoError(t, err)
+				replayed, err := io.ReadAll(copy)
+				require.NoError(t, err)
+				require.NoError(t, copy.Close())
+				assert.Equal(t, payload, replayed)
+			}
+		})
+	}
+}
 
 func TestNewUpstreamRequestContextPolicy(t *testing.T) {
 	gin.SetMode(gin.TestMode)

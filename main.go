@@ -113,6 +113,13 @@ func main() {
 		go model.SyncChannelCache(common.SyncFrequency)
 	}
 
+	stopRelayConnections, err := service.StartRelayConnectionManager()
+	if err != nil {
+		common.FatalLog("invalid relay connection pool configuration: " + err.Error())
+		return
+	}
+	defer stopRelayConnections()
+
 	// Warm pricing after channel cache initialization so Advanced Custom
 	// endpoint inference can read cached route settings on first request.
 	model.GetPricing()
