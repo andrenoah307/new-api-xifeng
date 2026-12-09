@@ -20,6 +20,7 @@ import (
 	"github.com/glebarez/sqlite"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"golang.org/x/net/http2"
 	"gorm.io/gorm"
 )
 
@@ -51,6 +52,89 @@ func TestManagedRelayPrefersCleartextHTTP2(t *testing.T) {
 		assert.Equal(t, "HTTP/2.0", string(body))
 	}
 	assert.EqualValues(t, 2, calls.Load(), "protocol probe must not invoke the HTTP handler")
+}
+
+func TestTCPReservePreservesServerSettings(t *testing.T) {
+	for _, frame := range [][]byte{{0, 0, 0, 4, 0, 0, 0, 0, 0}, {0, 0, 6, 4, 0, 0, 0, 0, 0}} {
+		pool := newTCPReserve(relayPoolConfig{max: 1, idle: 1, h2c: true}, "test:80", make(chan struct{}, 1))
+		client, server := net.Pipe()
+		t.Cleanup(func() { pool.close(); client.Close(); server.Close() })
+		pool.dial = func(context.Context, string, string) (net.Conn, error) { return client, nil }
+		pool.maintain(context.Background())
+		written := make(chan error, 1)
+		go func() { _, err := server.Write(frame); written <- err }()
+		conn, err := pool.DialContext(context.Background(), "tcp", pool.address)
+		require.NoError(t, err)
+		require.NoError(t, <-written)
+		require.NoError(t, conn.SetReadDeadline(time.Now().Add(time.Second)))
+		got := make([]byte, len(frame))
+		_, err = io.ReadFull(conn, got)
+		require.NoError(t, err)
+		assert.Equal(t, frame, got, "health check must preserve the entire server preface")
+		require.NoError(t, conn.Close())
+	}
+}
+
+func TestManagedRelayUsesPrewarmedServerFirstHTTP2(t *testing.T) {
+	client, peer := net.Pipe()
+	tr := newManagedRelayTransport(relayPoolConfig{max: 1, idle: 1, h2c: true}, "upstream:80", make(chan struct{}, 1))
+	tr.protocol.Store(2)
+	tr.probeAfter.Store(1<<63 - 1)
+	tr.pool.dial = func(context.Context, string, string) (net.Conn, error) { return client, nil }
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		server := &http2.Server{}
+		server.ServeConn(peer, &http2.ServeConnOpts{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			body, err := io.ReadAll(r.Body)
+			if err != nil {
+				http.Error(w, "read failed", 500)
+				return
+			}
+			_, _ = w.Write(body)
+		})})
+	}()
+	t.Cleanup(func() { tr.CloseIdleConnections(); tr.pool.close(); client.Close(); peer.Close(); <-done })
+	tr.pool.maintain(context.Background())
+	tr.pool.maintain(context.Background())
+	httpClient := &http.Client{Transport: tr, Timeout: 2 * time.Second}
+	for range 2 {
+		resp, err := httpClient.Post("http://upstream:80/", "text/plain", strings.NewReader("intact body"))
+		require.NoError(t, err)
+		body, err := io.ReadAll(resp.Body)
+		require.NoError(t, err)
+		require.NoError(t, resp.Body.Close())
+		assert.Equal(t, "HTTP/2.0", resp.Proto)
+		assert.Equal(t, "intact body", string(body))
+	}
+	assert.EqualValues(t, 1, tr.pool.dials.Load(), "reuse the prewarmed socket, do not redial")
+}
+
+func TestTCPReserveServerPrefaceValidationAndClosure(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		data  []byte
+		valid bool
+	}{
+		{"settings", []byte{0, 0, 0, 4, 0, 0, 0, 0, 0}, true},
+		{"ack", []byte{0, 0, 0, 4, 1, 0, 0, 0, 0}, false},
+		{"wrong frame", []byte{0, 0, 0, 7, 0, 0, 0, 0, 0}, false},
+		{"wrong stream", []byte{0, 0, 0, 4, 0, 0, 0, 0, 1}, false},
+		{"bad length", []byte{0, 0, 1, 4, 0, 0, 0, 0, 0}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			client, peer := net.Pipe()
+			defer client.Close()
+			defer peer.Close()
+			conn := &reserveConn{Conn: client, pool: &tcpReserve{cfg: relayPoolConfig{h2c: true}}}
+			done := make(chan error, 1)
+			go func() { _, err := peer.Write(tc.data); done <- err }()
+			assert.Equal(t, tc.valid, conn.healthy())
+			require.NoError(t, <-done)
+			require.NoError(t, peer.Close())
+			assert.False(t, conn.healthy(), "buffered SETTINGS must not hide a closed connection")
+		})
+	}
 }
 
 func TestManagedRelayFallsBackBeforeSendingBody(t *testing.T) {

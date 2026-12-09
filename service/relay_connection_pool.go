@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"net/http/httptrace"
 	"net/url"
 	"os"
 	"strconv"
@@ -17,6 +18,7 @@ import (
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/constant"
 	"github.com/QuantumNous/new-api/model"
+	"github.com/google/uuid"
 	"golang.org/x/net/http2"
 	"golang.org/x/net/idna"
 )
@@ -69,23 +71,39 @@ func readRelayPoolConfig() (relayPoolConfig, error) {
 // tcpReserve owns only never-used connections. Once handed to Transport, a
 // connection is counted until Close, but is never returned to the raw reserve.
 type tcpReserve struct {
-	mu       sync.Mutex
-	cfg      relayPoolConfig
-	address  string
-	total    int // includes in-progress dials, reserved and Transport-owned sockets
-	spare    []*reserveConn
-	changed  chan struct{}
-	closed   bool
-	nextWarm time.Time
-	backoff  time.Duration
-	budget   chan struct{}
-	dial     func(context.Context, string, string) (net.Conn, error)
+	mu         sync.Mutex
+	cfg        relayPoolConfig
+	address    string
+	total      int // includes in-progress dials, reserved and Transport-owned sockets
+	spare      []*reserveConn
+	changed    chan struct{}
+	closed     bool
+	nextWarm   time.Time
+	backoff    time.Duration
+	budget     chan struct{}
+	dial       func(context.Context, string, string) (net.Conn, error)
+	dialing    atomic.Int64
+	waiters    atomic.Int64
+	dials      atomic.Uint64
+	dialErrors atomic.Uint64
+	spareHits  atomic.Uint64
+	unhealthy  atomic.Uint64
 }
 
 type reserveConn struct {
 	net.Conn
-	pool *tcpReserve
-	once sync.Once
+	pool    *tcpReserve
+	once    sync.Once
+	preface []byte
+}
+
+func (c *reserveConn) Read(b []byte) (int, error) {
+	if len(c.preface) > 0 {
+		n := copy(b, c.preface)
+		c.preface = c.preface[n:]
+		return n, nil
+	}
+	return c.Conn.Read(b)
 }
 
 func (c *reserveConn) Close() error {
@@ -97,18 +115,37 @@ func (c *reserveConn) Close() error {
 	return err
 }
 
-// A never-used direct HTTP(S) socket must be silent before the client writes.
-// This bounded check detects FIN/RST and unexpected server-first data without
-// touching any socket already owned by an HTTP transport.
+// Some h2c servers send SETTINGS before the client preface. Buffer early bytes
+// for Transport, with a fixed bound, while continuing to detect EOF/RST.
 func (c *reserveConn) healthy() bool {
+	const maxEarlyBytes = 32 << 10
+	if len(c.preface) >= maxEarlyBytes {
+		return false
+	}
 	if err := c.SetReadDeadline(time.Now().Add(time.Millisecond)); err != nil {
 		return false
 	}
-	var peek [1]byte
-	_, err := c.Read(peek[:])
+	var peek [512]byte
+	n, err := c.Conn.Read(peek[:min(len(peek), maxEarlyBytes-len(c.preface))])
+	c.preface = append(c.preface, peek[:n]...)
 	resetErr := c.SetReadDeadline(time.Time{})
 	var timeout net.Error
-	return resetErr == nil && errors.As(err, &timeout) && timeout.Timeout()
+	if resetErr != nil || (err != nil && !(errors.As(err, &timeout) && timeout.Timeout())) {
+		return false
+	}
+	if len(c.preface) == 0 {
+		return true
+	}
+	if !c.pool.cfg.h2c {
+		return false
+	}
+	if len(c.preface) < 9 {
+		return true // A fragmented header stays bounded and is validated on completion.
+	}
+	h := c.preface
+	length := int(h[0])<<16 | int(h[1])<<8 | int(h[2])
+	return length <= 16384 && length%6 == 0 && h[3] == 4 && h[4]&1 == 0 &&
+		h[5]&0x7f == 0 && h[6] == 0 && h[7] == 0 && h[8] == 0
 }
 
 func newTCPReserve(cfg relayPoolConfig, address string, budget chan struct{}) *tcpReserve {
@@ -132,8 +169,12 @@ func (p *tcpReserve) release() {
 }
 
 func (p *tcpReserve) connect(ctx context.Context) (*reserveConn, error) {
+	p.dialing.Add(1)
+	defer p.dialing.Add(-1)
+	p.dials.Add(1)
 	conn, err := p.dial(ctx, "tcp", p.address)
 	if err != nil {
+		p.dialErrors.Add(1)
 		p.release()
 		p.mu.Lock()
 		p.backoff = min(60*time.Second, max(5*time.Second, 2*p.backoff))
@@ -162,9 +203,11 @@ func (p *tcpReserve) DialContext(ctx context.Context, network, address string) (
 			p.spare = p.spare[:n-1]
 			p.mu.Unlock()
 			if !conn.healthy() {
+				p.unhealthy.Add(1)
 				_ = conn.Close()
 				continue
 			}
+			p.spareHits.Add(1)
 			return conn, nil
 		}
 		if p.total < p.cfg.max {
@@ -178,16 +221,19 @@ func (p *tcpReserve) DialContext(ctx context.Context, network, address string) (
 		}
 		changed := p.changed
 		p.mu.Unlock()
+		p.waiters.Add(1)
 		// The short timer also observes global capacity released by other origins.
 		timer := time.NewTimer(100 * time.Millisecond)
 		select {
 		case <-ctx.Done():
 			timer.Stop()
+			p.waiters.Add(-1)
 			return nil, ctx.Err()
 		case <-changed:
 			timer.Stop()
 		case <-timer.C:
 		}
+		p.waiters.Add(-1)
 	}
 }
 
@@ -203,6 +249,7 @@ func (p *tcpReserve) maintain(ctx context.Context) {
 		if ctx.Err() == nil && conn.healthy() {
 			healthy = append(healthy, conn)
 		} else {
+			p.unhealthy.Add(1)
 			_ = conn.Close()
 		}
 	}
@@ -277,6 +324,8 @@ type managedRelayTransport struct {
 	probeAfter atomic.Int64
 	retired    atomic.Bool
 	cleartext  bool
+	requests   atomic.Uint64
+	reused     atomic.Uint64
 }
 
 func newManagedRelayTransport(cfg relayPoolConfig, address string, budget chan struct{}) *managedRelayTransport {
@@ -374,6 +423,13 @@ func (t *managedRelayTransport) probe(ctx context.Context) error {
 }
 
 func (t *managedRelayTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	t.requests.Add(1)
+	trace := &httptrace.ClientTrace{GotConn: func(info httptrace.GotConnInfo) {
+		if info.Reused {
+			t.reused.Add(1)
+		}
+	}}
+	req = req.WithContext(httptrace.WithClientTrace(req.Context(), trace))
 	if req.URL.Scheme == "http" {
 		if err := t.probe(req.Context()); err != nil {
 			return nil, err
@@ -391,10 +447,11 @@ func (t *managedRelayTransport) CloseIdleConnections() {
 }
 
 type relayConnectionManager struct {
-	mu      sync.RWMutex
-	entries map[string]*managedRelayTransport
-	cfg     relayPoolConfig
-	budget  chan struct{}
+	mu       sync.RWMutex
+	entries  map[string]*managedRelayTransport
+	cfg      relayPoolConfig
+	budget   chan struct{}
+	instance string
 }
 
 var relayConnections atomic.Pointer[relayConnectionManager]
@@ -409,10 +466,15 @@ func StartRelayConnectionManager() (func(), error) {
 	if cfg.max == 0 {
 		return func() {}, nil
 	}
-	m := &relayConnectionManager{entries: make(map[string]*managedRelayTransport), cfg: cfg, budget: make(chan struct{}, cfg.globalMax)}
+	m := &relayConnectionManager{entries: make(map[string]*managedRelayTransport), cfg: cfg, budget: make(chan struct{}, cfg.globalMax), instance: uuid.NewString()}
 	ctx, cancel := context.WithCancel(context.Background())
 	m.syncChannels()
 	relayConnections.Store(m)
+	metricsDone := make(chan struct{})
+	go func() {
+		defer close(metricsDone)
+		m.collectMetrics(ctx)
+	}()
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
@@ -437,6 +499,7 @@ func StartRelayConnectionManager() (func(), error) {
 		relayConnections.CompareAndSwap(m, nil)
 		cancel()
 		<-done
+		<-metricsDone
 		m.mu.Lock()
 		defer m.mu.Unlock()
 		for _, tr := range m.entries {
