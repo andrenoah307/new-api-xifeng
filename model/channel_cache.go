@@ -23,6 +23,11 @@ var channelsIDM map[int]*Channel                     // all channels include dis
 var channel2advancedCustomConfig map[int]*dto.AdvancedCustomConfig
 var channelSyncLock sync.RWMutex
 
+// Both versions are protected by channelSyncLock. Slow refreshes must not
+// overwrite a newer snapshot already published by a settings save.
+var channelRefreshVersion uint64
+var channelPublishedVersion uint64
+
 // PressureCoolingChannels returns a snapshot for the background rule evaluator.
 func PressureCoolingChannels() ([]*Channel, error) {
 	if !common.MemoryCacheEnabled {
@@ -48,10 +53,17 @@ func InitChannelCache() {
 		return
 	}
 	newChannelId2channel := make(map[int]*Channel)
+	channelSyncLock.Lock()
+	channelRefreshVersion++
+	version := channelRefreshVersion
+	channelSyncLock.Unlock()
 	newChannel2advancedCustomConfig := make(map[int]*dto.AdvancedCustomConfig)
 	newChannel2excludedUserGroups := make(map[int]map[string]struct{})
 	var channels []*Channel
-	DB.Find(&channels)
+	if err := DB.Find(&channels).Error; err != nil {
+		common.SysError(fmt.Sprintf("failed to refresh channel cache: %v", err))
+		return
+	}
 	for _, channel := range channels {
 		newChannelId2channel[channel.Id] = channel
 		if channel.Type == constant.ChannelTypeAdvancedCustom {
@@ -64,7 +76,10 @@ func InitChannelCache() {
 		}
 	}
 	var abilities []*Ability
-	DB.Find(&abilities)
+	if err := DB.Find(&abilities).Error; err != nil {
+		common.SysError(fmt.Sprintf("failed to refresh channel abilities cache: %v", err))
+		return
+	}
 	groups := make(map[string]bool)
 	for _, ability := range abilities {
 		groups[ability.Group] = true
@@ -79,6 +94,9 @@ func InitChannelCache() {
 		}
 		groups := strings.Split(channel.Group, ",")
 		for _, group := range groups {
+			if newGroup2model2channels[group] == nil {
+				newGroup2model2channels[group] = make(map[string][]int)
+			}
 			models := strings.Split(channel.Models, ",")
 			for _, model := range models {
 				if _, ok := newGroup2model2channels[group][model]; !ok {
@@ -100,6 +118,11 @@ func InitChannelCache() {
 	}
 
 	channelSyncLock.Lock()
+	if version < channelPublishedVersion {
+		channelSyncLock.Unlock()
+		return
+	}
+	channelPublishedVersion = version
 	group2model2channels = newGroup2model2channels
 	//channelsIDM = newChannelId2channel
 	for i, channel := range newChannelId2channel {
