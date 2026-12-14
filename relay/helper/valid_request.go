@@ -1,6 +1,7 @@
 package helper
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"math"
@@ -51,6 +52,18 @@ func GetAndValidateRequest(c *gin.Context, format types.RelayFormat) (request dt
 		request = &dto.BaseRequest{}
 	default:
 		return nil, fmt.Errorf("unsupported relay format: %s", format)
+	}
+	// The JSON decoder can omit the field name for unsigned numbers. Inspect
+	// only failed requests so other fields are never blamed on max_tokens.
+	if err != nil && (format == types.RelayFormatOpenAI || format == types.RelayFormatClaude) && !common.IsRequestBodyTooLargeError(err) {
+		var fields struct {
+			MaxTokens json.RawMessage `json:"max_tokens"`
+		}
+		if common.UnmarshalBodyReusable(c, &fields) == nil && len(fields.MaxTokens) > 0 && string(fields.MaxTokens) != "null" {
+			if _, parseErr := strconv.ParseUint(string(fields.MaxTokens), 10, strconv.IntSize); parseErr != nil {
+				return nil, errors.New("max_tokens must be a non-negative integer")
+			}
+		}
 	}
 	return request, err
 }
