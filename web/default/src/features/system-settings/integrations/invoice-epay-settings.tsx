@@ -337,9 +337,16 @@ export function InvoiceEpaySettings() {
         </div>
         <p className='text-sm'>
           {t(
-            'Non-invoiced payments use the private gateway. Invoiced payments use the small pool below the threshold and the large pool at or above it. An empty pool cannot accept payments.'
+            'Non-invoiced payments use the private gateway. Invoiced payments use the small pool below the threshold and the large pool at or above it.'
           )}
         </p>
+        {thresholdCents > 0 && config.small_gateways.length === 0 && (
+          <p role='status' className='rounded-md border border-amber-500/50 bg-amber-500/10 p-3 text-sm'>
+            {t(
+              'Small invoiced payments currently use the private gateway. Configure a small corporate payment gateway to collect them separately.'
+            )}
+          </p>
+        )}
         {renderPool(true)}
         {renderPool(false)}
         <Button

@@ -257,11 +257,30 @@ func TestInvoiceExportRoutingIsPerOrderAndAbsentFromFinanceList(t *testing.T) {
 	assert.NotContains(t, string(raw), "payment_routing_notes")
 }
 
-func TestInvoiceSmallPoolNeverFallsBack(t *testing.T) {
-	setupEpayRoutingTest(t)
-	methods, err := GetEpayCheckoutMethods(DB, "ordinary", 49999)
-	require.NoError(t, err)
-	require.Empty(t, methods)
+func TestInvoiceSmallPoolFallbackOnlyWhenUnconfigured(t *testing.T) {
+	config := setupEpayRoutingTest(t)
+	user := insertInvoiceTicketUser(t, 981121)
+	for _, invoice := range []string{"ordinary", "special"} {
+		methods, err := GetEpayCheckoutMethods(DB, invoice, 49999)
+		require.NoError(t, err)
+		require.Equal(t, []string{"alipay"}, methods)
+		quote, err := QuoteEpayCheckout(DB, user.Id, EpayCheckoutRequest{TotalCents: 49999, InvoiceType: invoice, PaymentMethod: "alipay"}, false)
+		require.NoError(t, err)
+		require.Len(t, quote.Routes, 1)
+		assert.Equal(t, "private", quote.Routes[0].GatewayID)
+		assert.Equal(t, invoice, quote.InvoiceType)
+		assert.Positive(t, quote.TaxCents)
+		config.SmallGateways = []InvoiceEpayGateway{}
+		require.NoError(t, SaveInvoiceEpayConfig(config))
+	}
+	config.Gateways = []InvoiceEpayGateway{}
+	config.SmallGateways = []InvoiceEpayGateway{{ID: "small", Name: "Small", AccountName: "Issuer", Address: "https://small.example.test", PartnerID: "s", Key: "mock", PaymentMethods: []string{}}}
+	require.NoError(t, SaveInvoiceEpayConfig(config))
+	for _, amount := range []int64{49999, 50000} {
+		methods, err := GetEpayCheckoutMethods(DB, "ordinary", amount)
+		require.NoError(t, err)
+		assert.Empty(t, methods)
+	}
 }
 
 func TestEpayPoolIsolation(t *testing.T) {

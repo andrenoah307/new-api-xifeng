@@ -137,7 +137,8 @@ func GetEpayCheckoutCandidates(db *gorm.DB, invoiceType string, totalCents int64
 	if strategy == "" {
 		strategy = "round_robin"
 	}
-	if invoiceType == "none" {
+	// Preserve pre-split routing only when the small pool is absent or empty.
+	if invoiceType == "none" || (small && len(gateways) == 0) {
 		name := config.PrivateGatewayName
 		if name == "" {
 			name = "Epay"
