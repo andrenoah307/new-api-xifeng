@@ -19,6 +19,8 @@ interface Gateway {
   payment_methods: string[]
 }
 interface RoutingConfig extends Partial<Gateway> {
+  small_gateways: Gateway[]
+  small_strategy: string
   gateways: Gateway[] | null
   strategy: string
   private_below_cents: number
@@ -43,6 +45,8 @@ function routingDraft(
             },
           ]
         : []),
+    small_gateways: value.small_gateways ?? [],
+    small_strategy: value.small_strategy || 'round_robin',
     strategy: value.strategy || 'round_robin',
     private_gateway_name: value.private_gateway_name || 'Epay',
     private_below_cents:
@@ -93,7 +97,7 @@ export function InvoiceEpaySettings() {
     !Number.isSafeInteger(thresholdCents) ||
     thresholdCents < 0 ||
     thresholdCents > 100000000000 ||
-    config.gateways.some(
+    [...config.gateways, ...config.small_gateways].some(
       (gateway) =>
         !gateway.name.trim() ||
         !gateway.account_name.trim() ||
@@ -101,70 +105,48 @@ export function InvoiceEpaySettings() {
         !gateway.partner_id.trim() ||
         (!gateway.key_configured && !gateway.key?.trim())
     )
-  const updateGateway = (id: string, patch: Partial<Gateway>) =>
-    setDraft({
-      ...config,
-      gateways: config.gateways.map((gateway) =>
-        gateway.id === id ? { ...gateway, ...patch } : gateway
-      ),
-    })
-  const moveGateway = (index: number, offset: number) => {
-    const gateways = [...config.gateways]
-    const current = gateways[index]
-    const other = gateways[index + offset]
-    if (!current || !other) {
-      return
+  const renderPool = (small: boolean) => {
+    const poolKey = small ? 'small_gateways' : 'gateways'
+    const strategyKey = small ? 'small_strategy' : 'strategy'
+    const updateGateway = (id: string, patch: Partial<Gateway>) =>
+      setDraft({
+        ...config,
+        [poolKey]: config[poolKey].map((gateway) =>
+          gateway.id === id ? { ...gateway, ...patch } : gateway
+        ),
+      })
+    const moveGateway = (index: number, offset: number) => {
+      const gateways = [...config[poolKey]]
+      const current = gateways[index]
+      const other = gateways[index + offset]
+      if (!current || !other) {
+        return
+      }
+      gateways[index] = other
+      gateways[index + offset] = current
+      setDraft({ ...config, [poolKey]: gateways })
     }
-    gateways[index] = other
-    gateways[index + offset] = current
-    setDraft({ ...config, gateways })
-  }
-  return (
-    <section className='space-y-4'>
-      <h3 className='font-medium'>{t('Invoice payment routing')}</h3>
-      <fieldset disabled={save.isPending} className='min-w-0 space-y-4'>
-        <label className='block space-y-2 text-sm'>
-          <span>{t('Private payment gateway name')}</span>
-          <Input
-            maxLength={200}
-            value={config.private_gateway_name}
+    return (
+      <section className='space-y-4 rounded-lg border p-4'>
+        <h4 className='font-medium'>
+          {small
+            ? t('Small corporate payment gateways')
+            : t('Large corporate payment gateways')}
+        </h4>
+        <label className='space-y-2 text-sm'>
+          <span>{t('Routing strategy')}</span>
+          <select
+            className='border-input bg-background h-9 w-full rounded-md border px-3'
+            value={config[strategyKey]}
             onChange={(event) =>
-              setDraft({ ...config, private_gateway_name: event.target.value })
+              setDraft({ ...config, [strategyKey]: event.target.value })
             }
-          />
+          >
+            <option value='round_robin'>{t('Round robin')}</option>
+            <option value='random'>{t('Random')}</option>
+          </select>
         </label>
-        <div className='grid gap-4 sm:grid-cols-2'>
-          <label className='space-y-2 text-sm'>
-            <span>{t('Corporate gateway threshold (CNY)')}</span>
-            <Input
-              type='number'
-              min='0'
-              max='1000000000'
-              step='0.01'
-              value={thresholdText}
-              onChange={(event) => setThreshold(event.target.value)}
-            />
-          </label>
-          <label className='space-y-2 text-sm'>
-            <span>{t('Routing strategy')}</span>
-            <select
-              className='border-input bg-background h-9 w-full rounded-md border px-3'
-              value={config.strategy}
-              onChange={(event) =>
-                setDraft({ ...config, strategy: event.target.value })
-              }
-            >
-              <option value='round_robin'>{t('Round robin')}</option>
-              <option value='random'>{t('Random')}</option>
-            </select>
-          </label>
-        </div>
-        <p className='text-muted-foreground text-sm'>
-          {t(
-            'Invoice payments below the threshold use the private gateway; tax still applies. Payments at or above the threshold use corporate gateways.'
-          )}
-        </p>
-        {config.gateways.map((gateway, index) => (
+        {config[poolKey].map((gateway, index) => (
           <div key={gateway.id} className='space-y-4 rounded-md border p-4'>
             <div className='flex items-center justify-between gap-2'>
               <span className='min-w-0 text-sm font-medium break-words'>
@@ -188,7 +170,7 @@ export function InvoiceEpaySettings() {
                   variant='ghost'
                   title={t('Move down')}
                   aria-label={t('Move down')}
-                  disabled={index === config.gateways.length - 1}
+                  disabled={index === config[poolKey].length - 1}
                   onClick={() => moveGateway(index, 1)}
                 >
                   <ArrowDown className='size-4' />
@@ -202,7 +184,7 @@ export function InvoiceEpaySettings() {
                   onClick={() =>
                     setDraft({
                       ...config,
-                      gateways: config.gateways.filter(
+                      [poolKey]: config[poolKey].filter(
                         (item) => item.id !== gateway.id
                       ),
                     })
@@ -296,12 +278,12 @@ export function InvoiceEpaySettings() {
           <Button
             type='button'
             variant='outline'
-            disabled={config.gateways.length >= 20}
+            disabled={config[poolKey].length >= 20}
             onClick={() =>
               setDraft({
                 ...config,
-                gateways: [
-                  ...config.gateways,
+                [poolKey]: [
+                  ...config[poolKey],
                   {
                     id: crypto.randomUUID(),
                     name: '',
@@ -319,14 +301,54 @@ export function InvoiceEpaySettings() {
             <Plus className='size-4' />
             {t('Add corporate gateway')}
           </Button>
-          <Button
-            type='button'
-            disabled={invalid || save.isPending}
-            onClick={() => save.mutate()}
-          >
-            {t('Save')}
-          </Button>
         </div>
+      </section>
+    )
+  }
+  return (
+    <section className='space-y-4'>
+      <h3 className='font-medium'>{t('Invoice payment routing')}</h3>
+      <fieldset disabled={save.isPending} className='min-w-0 space-y-4'>
+        <div className='grid gap-4 sm:grid-cols-2'>
+          <label className='block space-y-2 text-sm'>
+            <span>{t('Private payment gateway name')}</span>
+            <Input
+              maxLength={200}
+              value={config.private_gateway_name}
+              onChange={(event) =>
+                setDraft({
+                  ...config,
+                  private_gateway_name: event.target.value,
+                })
+              }
+            />
+          </label>
+          <label className='space-y-2 text-sm'>
+            <span>{t('Large payment threshold (CNY)')}</span>
+            <Input
+              type='number'
+              min='0'
+              max='1000000000'
+              step='0.01'
+              value={thresholdText}
+              onChange={(event) => setThreshold(event.target.value)}
+            />
+          </label>
+        </div>
+        <p className='text-sm'>
+          {t(
+            'Non-invoiced payments use the private gateway. Invoiced payments use the small pool below the threshold and the large pool at or above it. An empty pool cannot accept payments.'
+          )}
+        </p>
+        {renderPool(true)}
+        {renderPool(false)}
+        <Button
+          type='button'
+          disabled={invalid || save.isPending}
+          onClick={() => save.mutate()}
+        >
+          {t('Save')}
+        </Button>
       </fieldset>
     </section>
   )

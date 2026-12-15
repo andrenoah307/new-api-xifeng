@@ -25,7 +25,7 @@ func setupEpayRoutingTest(t *testing.T) InvoiceEpayConfig {
 	operation_setting.Price, operation_setting.MinTopUp = 1, 1
 	operation_setting.PayMethods = []map[string]string{{"type": "alipay"}}
 	operation_setting.PayAddress, operation_setting.EpayId, operation_setting.EpayKey = "https://private.example.test", "private-merchant", "private-key"
-	keys := []string{InvoiceTaxConfigKey, InvoiceEpayConfigKey, "EpayRouteCursoralipaySecret", "EpayRouteCursorwxpaySecret"}
+	keys := []string{InvoiceTaxConfigKey, InvoiceEpayConfigKey, "EpayRouteCursoralipaySecret", "EpayRouteCursorwxpaySecret", "EpayRouteCursorSmallalipaySecret"}
 	require.NoError(t, DB.Where("key IN ?", keys).Delete(&Option{}).Error)
 	t.Cleanup(func() {
 		*operation_setting.GetPaymentSetting() = oldPayment
@@ -43,14 +43,18 @@ func setupEpayRoutingTest(t *testing.T) InvoiceEpayConfig {
 }
 
 func TestEpayRoutingAmountBoundaryRetainsInvoiceTax(t *testing.T) {
-	setupEpayRoutingTest(t)
+	config := setupEpayRoutingTest(t)
+	config.SmallGateways = []InvoiceEpayGateway{{ID: "small", Name: "Small", AccountName: "Small Issuer", Address: "https://small.example.test", PartnerID: "s", Key: "small-key", PaymentMethods: []string{"alipay"}}}
+	require.NoError(t, SaveInvoiceEpayConfig(config))
 	user := insertInvoiceTicketUser(t, 981101)
 	for _, test := range []struct {
 		amount                 int64
 		invoice, method, route string
 		tax                    bool
 	}{
-		{49999, "ordinary", "alipay", "private", true},
+		{49999, "ordinary", "alipay", "small", true},
+		{49999, "none", "alipay", "private", false},
+		{50001, "none", "alipay", "private", false},
 		{50000, "ordinary", "wxpay", "corporate-a", true},
 		{50001, "special", "wxpay", "corporate-a", true},
 		{50000, "none", "alipay", "private", false},
@@ -153,6 +157,8 @@ func TestEpayRoutingConcurrentOrdersAndSnapshotExport(t *testing.T) {
 		routes = append(routes, snapshot.GatewayID)
 	}
 	assert.ElementsMatch(t, []string{"corporate-a", "corporate-b"}, routes)
+	config.SmallGateways = []InvoiceEpayGateway{{ID: "small", Name: "Small", AccountName: "Small Issuer", Address: "https://small.example.test", PartnerID: "s", Key: "small-key", PaymentMethods: []string{"alipay"}}}
+	require.NoError(t, SaveInvoiceEpayConfig(config))
 	smallRequest := EpayCheckoutRequest{TotalCents: 49999, InvoiceType: "ordinary", PaymentMethod: "alipay", RequestID: "routing-small-payment"}
 	smallQuote, err := QuoteEpayCheckout(DB, u1.Id, smallRequest, false)
 	require.NoError(t, err)
@@ -160,13 +166,14 @@ func TestEpayRoutingConcurrentOrdersAndSnapshotExport(t *testing.T) {
 	smallOrder, err := CreateEpayCheckout(u1.Id, smallRequest)
 	require.NoError(t, err)
 	owners[smallOrder.Id] = smallOrder.UserId
+	config.SmallGateways = []InvoiceEpayGateway{}
 	config.PrivateGatewayName = "Renamed provider"
 	config.Gateways = []InvoiceEpayGateway{}
 	require.NoError(t, SaveInvoiceEpayConfig(config))
 	notes, err := LoadEpayRoutingExportNotes(DB, owners)
 	require.NoError(t, err)
 	assert.Len(t, notes, 3)
-	assert.Equal(t, smallOrder.TradeNo+" | alipay | Gateway P | ", notes[smallOrder.Id])
+	assert.Equal(t, smallOrder.TradeNo+" | alipay | Small | Small Issuer", notes[smallOrder.Id])
 	assert.NotContains(t, notes[smallOrder.Id], "对私网关")
 	assert.NotContains(t, notes[smallOrder.Id], "Renamed provider")
 	retried, err := CreateEpayCheckout(u1.Id, smallRequest)
@@ -248,4 +255,37 @@ func TestInvoiceExportRoutingIsPerOrderAndAbsentFromFinanceList(t *testing.T) {
 	require.NoError(t, err)
 	assert.NotContains(t, string(raw), "Issuer")
 	assert.NotContains(t, string(raw), "payment_routing_notes")
+}
+
+func TestInvoiceSmallPoolNeverFallsBack(t *testing.T) {
+	setupEpayRoutingTest(t)
+	methods, err := GetEpayCheckoutMethods(DB, "ordinary", 49999)
+	require.NoError(t, err)
+	require.Empty(t, methods)
+}
+
+func TestEpayPoolIsolation(t *testing.T) {
+	config := setupEpayRoutingTest(t)
+	config.SmallGateways = append([]InvoiceEpayGateway(nil), config.Gateways...)
+	require.ErrorIs(t, SaveInvoiceEpayConfig(config), ErrInvoiceTaxInvalid)
+	for i := range config.SmallGateways {
+		config.SmallGateways[i].ID = "small-" + config.Gateways[i].ID
+	}
+	require.NoError(t, SaveInvoiceEpayConfig(config))
+	config.SmallGateways[0].Key = ""
+	require.NoError(t, SaveInvoiceEpayConfig(config))
+	for _, tc := range []struct {
+		amount int64
+		id     string
+	}{{50000, "corporate-a"}, {49999, "small-corporate-a"}, {50000, "corporate-b"}, {49999, "small-corporate-b"}} {
+		routes, strategy, err := GetEpayCheckoutCandidates(DB, "ordinary", tc.amount)
+		require.NoError(t, err)
+		require.NoError(t, DB.Transaction(func(tx *gorm.DB) error {
+			route, err := selectEpayCheckoutGateway(tx, routes, strategy, "alipay")
+			assert.Equal(t, tc.id, route.GatewayID)
+			return err
+		}))
+	}
+	config.SmallGateways = nil
+	require.ErrorIs(t, SaveInvoiceEpayConfig(config), ErrInvoiceTaxInvalid)
 }

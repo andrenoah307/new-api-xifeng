@@ -24,6 +24,9 @@ type InvoiceEpayConfig struct {
 	GatewayID          string               `json:"gateway_id,omitempty"`
 	GatewayName        string               `json:"gateway_name,omitempty"`
 	AccountName        string               `json:"account_name,omitempty"`
+	SmallGateways      []InvoiceEpayGateway `json:"small_gateways"`
+	SmallStrategy      string               `json:"small_strategy,omitempty"`
+	smallPayment       bool
 	Gateways           []InvoiceEpayGateway `json:"gateways"`
 	Strategy           string               `json:"strategy,omitempty"`
 	PrivateBelowCents  int64                `json:"private_below_cents"`
@@ -96,6 +99,9 @@ func GetInvoiceEpayConfig(db *gorm.DB) (InvoiceEpayConfig, error) {
 func SaveInvoiceEpayConfig(config InvoiceEpayConfig) error {
 	if config.Gateways != nil {
 		return saveInvoiceEpayRouting(config)
+	}
+	if config.SmallGateways != nil || config.SmallStrategy != "" {
+		return ErrInvoiceTaxInvalid
 	}
 	for _, method := range config.PaymentMethods {
 		if method != "alipay" && method != "wxpay" {

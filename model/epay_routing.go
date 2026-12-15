@@ -20,6 +20,13 @@ var epayGatewayIDPattern = regexp.MustCompile(`^[a-zA-Z0-9-]{1,48}$`)
 
 func saveInvoiceEpayRouting(config InvoiceEpayConfig) error {
 	config.Gateways = slices.Clone(config.Gateways)
+	config.SmallGateways = slices.Clone(config.SmallGateways)
+	if config.SmallStrategy == "" {
+		config.SmallStrategy = "round_robin"
+	}
+	if len(config.SmallGateways) > 20 || (config.SmallStrategy != "random" && config.SmallStrategy != "round_robin") {
+		return ErrInvoiceTaxInvalid
+	}
 	config.PrivateGatewayName = strings.TrimSpace(config.PrivateGatewayName)
 	if config.PrivateGatewayName == "" || len(config.PrivateGatewayName) > 200 {
 		return ErrInvoiceTaxInvalid
@@ -35,43 +42,55 @@ func saveInvoiceEpayRouting(config InvoiceEpayConfig) error {
 		if err != nil {
 			return err
 		}
-		old := map[string]InvoiceEpayGateway{}
-		for _, gateway := range previous.Gateways {
-			old[gateway.ID] = gateway
-		}
-		if previous.Gateways == nil {
-			old["legacy"] = InvoiceEpayGateway{ID: "legacy", Address: previous.Address, PartnerID: previous.PartnerID, Key: previous.Key, PaymentMethods: previous.CheckoutMethods()}
+		// Reject stale settings clients that would silently erase the small pool.
+		if previous.SmallGateways != nil && config.SmallGateways == nil {
+			return ErrInvoiceTaxInvalid
 		}
 		seen := map[string]bool{}
-		for i := range config.Gateways {
-			gateway := &config.Gateways[i]
-			gateway.Name = strings.TrimSpace(gateway.Name)
-			if gateway.Name == "" || len(gateway.Name) > 200 {
-				return ErrInvoiceTaxInvalid
+		for _, pool := range []struct {
+			current, prior []InvoiceEpayGateway
+			small          bool
+		}{
+			{config.Gateways, previous.Gateways, false}, {config.SmallGateways, previous.SmallGateways, true},
+		} {
+			old := map[string]InvoiceEpayGateway{}
+			for _, gateway := range pool.prior {
+				old[gateway.ID] = gateway
 			}
-			gateway.AccountName = strings.TrimSpace(gateway.AccountName)
-			gateway.Address = strings.TrimRight(strings.TrimSpace(gateway.Address), "/")
-			gateway.PartnerID = strings.TrimSpace(gateway.PartnerID)
-			gateway.Key = strings.TrimSpace(gateway.Key)
-			address, err := url.Parse(gateway.Address)
-			if !epayGatewayIDPattern.MatchString(gateway.ID) || gateway.ID == "private" || seen[gateway.ID] || gateway.AccountName == "" || len(gateway.AccountName) > 200 || err != nil || address.Host == "" || (address.Scheme != "https" && address.Scheme != "http") || address.User != nil || address.RawQuery != "" || address.Fragment != "" || gateway.PartnerID == "" {
-				return ErrInvoiceTaxInvalid
+			if !pool.small && pool.prior == nil {
+				old["legacy"] = InvoiceEpayGateway{ID: "legacy", Address: previous.Address, PartnerID: previous.PartnerID, Key: previous.Key, PaymentMethods: previous.CheckoutMethods()}
 			}
-			seen[gateway.ID] = true
-			for _, method := range gateway.PaymentMethods {
-				if method != "alipay" && method != "wxpay" {
+
+			for i := range pool.current {
+				gateway := &pool.current[i]
+				gateway.Name = strings.TrimSpace(gateway.Name)
+				if gateway.Name == "" || len(gateway.Name) > 200 {
 					return ErrInvoiceTaxInvalid
 				}
-			}
-			if gateway.PaymentMethods == nil {
-				gateway.PaymentMethods = []string{}
-			}
-			if gateway.Key == "" {
-				prior, ok := old[gateway.ID]
-				if !ok || prior.Address != gateway.Address || prior.PartnerID != gateway.PartnerID || prior.Key == "" {
+				gateway.AccountName = strings.TrimSpace(gateway.AccountName)
+				gateway.Address = strings.TrimRight(strings.TrimSpace(gateway.Address), "/")
+				gateway.PartnerID = strings.TrimSpace(gateway.PartnerID)
+				gateway.Key = strings.TrimSpace(gateway.Key)
+				address, err := url.Parse(gateway.Address)
+				if !epayGatewayIDPattern.MatchString(gateway.ID) || gateway.ID == "private" || (pool.small && gateway.ID == "legacy") || seen[gateway.ID] || gateway.AccountName == "" || len(gateway.AccountName) > 200 || err != nil || address.Host == "" || (address.Scheme != "https" && address.Scheme != "http") || address.User != nil || address.RawQuery != "" || address.Fragment != "" || gateway.PartnerID == "" {
 					return ErrInvoiceTaxInvalid
 				}
-				gateway.Key = prior.Key
+				seen[gateway.ID] = true
+				for _, method := range gateway.PaymentMethods {
+					if method != "alipay" && method != "wxpay" {
+						return ErrInvoiceTaxInvalid
+					}
+				}
+				if gateway.PaymentMethods == nil {
+					gateway.PaymentMethods = []string{}
+				}
+				if gateway.Key == "" {
+					prior, ok := old[gateway.ID]
+					if !ok || prior.Address != gateway.Address || prior.PartnerID != gateway.PartnerID || prior.Key == "" {
+						return ErrInvoiceTaxInvalid
+					}
+					gateway.Key = prior.Key
+				}
 			}
 		}
 		// New routing settings replace the legacy singleton atomically.
@@ -110,17 +129,21 @@ func GetEpayCheckoutCandidates(db *gorm.DB, invoiceType string, totalCents int64
 		return nil, "", err
 	}
 	routes := []InvoiceEpayConfig{}
-	strategy := config.Strategy
+	small := invoiceType != "none" && totalCents < config.PrivateBelowCents
+	gateways, strategy := config.Gateways, config.Strategy
+	if small {
+		gateways, strategy = config.SmallGateways, config.SmallStrategy
+	}
 	if strategy == "" {
 		strategy = "round_robin"
 	}
-	if invoiceType == "none" || totalCents < config.PrivateBelowCents {
+	if invoiceType == "none" {
 		name := config.PrivateGatewayName
 		if name == "" {
 			name = "Epay"
 		}
 		routes = append(routes, InvoiceEpayConfig{Address: operation_setting.PayAddress, PartnerID: operation_setting.EpayId, Key: operation_setting.EpayKey, GatewayID: "private", GatewayName: name, PaymentMethods: (InvoiceEpayConfig{}).CheckoutMethods()})
-	} else if config.Gateways == nil {
+	} else if !small && config.Gateways == nil {
 		config.GatewayID = "legacy"
 		if config.GatewayName == "" {
 			config.GatewayName = "Epay"
@@ -128,8 +151,8 @@ func GetEpayCheckoutCandidates(db *gorm.DB, invoiceType string, totalCents int64
 		config.PaymentMethods = config.CheckoutMethods()
 		routes = append(routes, config)
 	} else {
-		for _, gateway := range config.Gateways {
-			routes = append(routes, InvoiceEpayConfig{Address: gateway.Address, PartnerID: gateway.PartnerID, Key: gateway.Key, PaymentMethods: gateway.PaymentMethods, GatewayID: gateway.ID, GatewayName: gateway.Name, AccountName: gateway.AccountName})
+		for _, gateway := range gateways {
+			routes = append(routes, InvoiceEpayConfig{smallPayment: small, Address: gateway.Address, PartnerID: gateway.PartnerID, Key: gateway.Key, PaymentMethods: gateway.PaymentMethods, GatewayID: gateway.ID, GatewayName: gateway.Name, AccountName: gateway.AccountName})
 		}
 	}
 	eligible := []InvoiceEpayConfig{}
@@ -159,6 +182,9 @@ func selectEpayCheckoutGateway(tx *gorm.DB, routes []InvoiceEpayConfig, strategy
 		return InvoiceEpayConfig{}, ErrInvoiceTaxInvalid
 	}
 	key := "EpayRouteCursor" + method + "Secret"
+	if routes[0].smallPayment {
+		key = "EpayRouteCursorSmall" + method + "Secret"
+	}
 	if err := tx.Clauses(clause.OnConflict{DoNothing: true}).Create(&Option{Key: key, Value: "0"}).Error; err != nil {
 		return InvoiceEpayConfig{}, err
 	}
