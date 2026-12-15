@@ -193,6 +193,34 @@ func TestConvertResponseDirectConverters(t *testing.T) {
 	require.NotNil(t, geminiValue.UsageMetadata.BillingUsage.OpenAIUsage)
 }
 
+func TestGeminiCacheReadsIncludedInPromptAndStreamTail(t *testing.T) {
+	chat := textRegistryChatResponse()
+	chat.Usage = dto.Usage{
+		PromptTokens: 1000, CompletionTokens: 5, TotalTokens: 1005,
+		PromptTokensDetails: dto.InputTokenDetails{CachedTokens: 800},
+	}
+	result, err := ConvertResponse(nil, nil, types.RelayFormatGemini, chat)
+	require.NoError(t, err)
+	metadata := result.Value.(*dto.GeminiChatResponse).UsageMetadata
+	assert.Equal(t, 1000, metadata.PromptTokenCount)
+	assert.Equal(t, 800, metadata.CachedContentTokenCount)
+	assert.Equal(t, 1005, metadata.TotalTokenCount)
+
+	chat.Usage.InputTokensDetails = &chat.Usage.PromptTokensDetails
+	usage := chat.Usage
+	usage.PromptTokensDetails = dto.InputTokenDetails{}
+	tail := &dto.ChatCompletionsStreamResponse{Usage: &usage}
+	result, err = ConvertStreamResponse(nil, nil, types.RelayFormatGemini, tail)
+	require.NoError(t, err)
+	gemini, ok := result.Value.(*dto.GeminiChatResponse)
+	require.True(t, ok)
+	require.NotNil(t, gemini)
+	assert.Empty(t, gemini.Candidates)
+	assert.Equal(t, 1000, gemini.UsageMetadata.PromptTokenCount)
+	assert.Equal(t, 800, gemini.UsageMetadata.CachedContentTokenCount)
+	assert.Equal(t, 1005, gemini.UsageMetadata.TotalTokenCount)
+}
+
 func TestConvertResponseMultiHopConverters(t *testing.T) {
 	responses := textRegistryResponsesResponse()
 
