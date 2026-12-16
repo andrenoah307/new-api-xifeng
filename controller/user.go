@@ -372,7 +372,16 @@ func SearchUsers(c *gin.Context) {
 		}
 	}
 	pageInfo := common.GetPageQuery(c)
-	users, total, err := model.SearchUsers(keyword, group, role, status, pageInfo.GetStartIdx(), pageInfo.GetPageSize())
+	var enterprise *bool
+	if raw, provided := c.GetQuery("enterprise"); provided {
+		if c.GetInt("role") != common.RoleRootUser || (raw != "true" && raw != "false") {
+			common.ApiErrorI18n(c, i18n.MsgInvalidParams)
+			return
+		}
+		enabled := raw == "true"
+		enterprise = &enabled
+	}
+	users, total, err := model.SearchUsersByEnterprise(keyword, group, role, status, enterprise, pageInfo.GetStartIdx(), pageInfo.GetPageSize())
 	if err != nil {
 		common.ApiError(c, err)
 		return

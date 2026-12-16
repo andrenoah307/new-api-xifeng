@@ -133,3 +133,46 @@ func TestUserRoutingAdminPermissionsAndSave(t *testing.T) {
 	require.Len(t, rules, 1)
 	assert.Equal(t, "model-a", rules[0].Model)
 }
+
+func TestEnterpriseSearchPermissionsAndPagination(t *testing.T) {
+	db := setupUserRedemptionControllerDB(t)
+	require.NoError(t, db.AutoMigrate(&model.UserAttribute{}))
+	for i, name := range []string{"biz-one", "biz-two", "biz-three", "biz-four"} {
+		require.NoError(t, db.Create(&model.User{Id: 91 + i, Username: name, AffCode: name, Group: "original", Status: 1, Role: 1}).Error)
+	}
+	require.NoError(t, model.SetEnterpriseAttribute([]int{91, 93}, true))
+	t.Cleanup(func() { require.NoError(t, model.SetEnterpriseAttribute([]int{91, 93}, false)) })
+	for _, tc := range []struct {
+		role      int
+		query     string
+		ok        bool
+		total, id int
+	}{
+		{common.RoleAdminUser, "enterprise=true", false, 0, 0},
+		{common.RoleRootUser, "enterprise=invalid", false, 0, 0},
+		{common.RoleRootUser, "enterprise=true&p=2&group=original&status=1&role=1&keyword=biz", true, 2, 91},
+		{common.RoleRootUser, "enterprise=false", true, 2, 94},
+		{common.RoleRootUser, "enterprise=true&keyword=four", true, 0, 0},
+		{common.RoleRootUser, "keyword=biz", true, 4, 94},
+	} {
+		rec := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(rec)
+		c.Set("role", tc.role)
+		c.Request = httptest.NewRequest(http.MethodGet, "/api/user/search?page_size=1&"+tc.query, nil)
+		SearchUsers(c)
+		var res struct {
+			Success bool
+			Data    struct {
+				Total int
+				Items []struct{ ID int }
+			}
+		}
+		require.NoError(t, common.Unmarshal(rec.Body.Bytes(), &res))
+		assert.Equal(t, tc.ok, res.Success, tc.query)
+		assert.Equal(t, tc.total, res.Data.Total, tc.query)
+		if tc.id != 0 {
+			require.Len(t, res.Data.Items, 1)
+			assert.Equal(t, tc.id, res.Data.Items[0].ID)
+		}
+	}
+}

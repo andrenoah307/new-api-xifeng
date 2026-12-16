@@ -36,6 +36,11 @@ const usersSearchSchema = z.object({
     .optional()
     .catch([]),
   group: z.array(z.string()).optional().catch([]),
+  enterprise: z
+    .array(z.enum(['true', 'false']))
+    .max(1)
+    .optional()
+    .catch([]),
 })
 
 export const Route = createFileRoute('/_authenticated/users/')({
