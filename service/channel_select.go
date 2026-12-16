@@ -188,8 +188,22 @@ func CacheGetRandomSatisfiedChannel(param *RetryParam) (*model.Channel, string, 
 			}
 			logger.LogDebug(param.Ctx, "Auto selecting group: %s, priorityRetry: %d", autoGroup, priorityRetry)
 
+			// Resolve eligibility before routing. A pool must not create a new auto
+			// price tier or silently move the request to a different price tier.
+			routed := UserRoutingTargetGroup(param.Ctx, autoGroup, param.ModelName) != autoGroup
+			if routed {
+				source, lookupErr := model.GetSatisfiedChannelCandidates(autoGroup, param.ModelName, priorityRetry, param.RequestPath, param.UserGroup)
+				if lookupErr != nil {
+					return nil, autoGroup, lookupErr
+				}
+				if len(source) == 0 {
+					continue
+				}
+				common.SetContextKey(param.Ctx, constant.ContextKeyAutoGroup, autoGroup)
+				common.SetContextKey(param.Ctx, constant.ContextKeyAutoGroupIndex, i)
+			}
 			channel, err = selectRandomSatisfiedChannel(param, autoGroup, priorityRetry)
-			if err != nil {
+			if err != nil || (routed && channel == nil) {
 				return nil, autoGroup, err
 			}
 			if channel == nil {

@@ -31,7 +31,7 @@ func OpenaiTTSHandler(c *gin.Context, resp *http.Response, info *relaycommon.Rel
 	usage.TotalTokens = info.GetEstimatePromptTokens()
 	service.CaptureUpstreamRequestIdFallback(c, resp.Header)
 	for k, v := range resp.Header {
-		if !service.ShouldCopyUpstreamHeader(k) {
+		if !service.ShouldCopyRelayHeader(c, k) {
 			continue
 		}
 		c.Writer.Header().Set(k, v[0])

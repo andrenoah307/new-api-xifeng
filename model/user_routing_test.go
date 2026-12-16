@@ -30,8 +30,8 @@ func TestUserRoutingLogsAndMonitoringKeepOriginalGroup(t *testing.T) {
 	c.Set("username", "routing-test")
 	c.Set(constant.ContextKeyAffinitySelectedChannel, 9305)
 	common.SetContextKey(c, constant.ContextKeyUserRouting, &dto.UserRoutingInfo{SourceGroup: "original", TargetGroup: "destination", Model: "model-a"})
-	RecordConsumeLog(c, 75, RecordConsumeLogParams{Group: "original", ChannelId: 9306, ModelName: "model-a", Quota: 42, PromptTokens: 10, IsStream: true})
-	RecordErrorLog(c, 75, 9306, "model-a", "", "upstream unavailable", 0, 0, false, "original", nil)
+	RecordConsumeLog(c, 75, RecordConsumeLogParams{TokenId: 123, TokenName: "request-token", Group: "original", ChannelId: 9306, ModelName: "model-a", Quota: 42, PromptTokens: 10, IsStream: true})
+	RecordErrorLog(c, 75, 9306, "model-a", "request-token", "destination unavailable", 123, 0, false, "original", nil)
 	assert.Equal(t, "original", monitorGroup)
 	assert.Equal(t, 75, monitorUser)
 	assert.True(t, monitorStream)
@@ -45,7 +45,10 @@ func TestUserRoutingLogsAndMonitoringKeepOriginalGroup(t *testing.T) {
 		assert.Contains(t, log.Other, `"target_group":"destination"`)
 	}
 	formatUserLogs(logs, 0)
-	for _, log := range logs {
+	for _, log := range PublicLogs(logs) {
+		assert.Equal(t, 123, log.TokenId)
+		assert.Equal(t, "request-token", log.TokenName)
+		assert.NotContains(t, log.Content, "destination")
 		assert.NotContains(t, log.Other, "user_routing")
 		assert.NotContains(t, log.Other, "destination")
 		assert.Equal(t, "original", log.Group)

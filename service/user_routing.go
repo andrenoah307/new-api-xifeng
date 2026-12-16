@@ -9,6 +9,8 @@ import (
 	"github.com/QuantumNous/new-api/dto"
 	"github.com/QuantumNous/new-api/model"
 	"github.com/gin-gonic/gin"
+	"github.com/tidwall/gjson"
+	"github.com/tidwall/sjson"
 )
 
 const userRoutingSnapshotKey = "user_routing_snapshot"
@@ -48,7 +50,7 @@ func SetUserRoutingSelection(c *gin.Context, sourceGroup, modelName string) {
 
 func RequestAccountingGroup(c *gin.Context) string {
 	group := common.GetContextKeyString(c, constant.ContextKeyUsingGroup)
-	if group == "auto" {
+	if group == "auto" || common.GetContextKeyString(c, constant.ContextKeyTokenGroup) == "auto" {
 		if resolved := common.GetContextKeyString(c, constant.ContextKeyAutoGroup); resolved != "" {
 			return resolved
 		}
@@ -77,4 +79,36 @@ func userRoutingAffinityScope(c *gin.Context, modelName, usingGroup string) stri
 	}
 	data, _ := common.Marshal(routes)
 	return fmt.Sprintf(":user-route:%d:%x", c.GetInt("id"), sha256.Sum256(data))
+}
+
+// A typed nil is stored when a retry leaves a routed pool.
+func RequestUserRoute(c *gin.Context) *dto.UserRoutingInfo {
+	if c == nil {
+		return nil
+	}
+	route, _ := common.GetContextKeyType[*dto.UserRoutingInfo](c, constant.ContextKeyUserRouting)
+	return route
+}
+
+// Only rewrite protocol metadata, never user content, tool arguments or usage.
+func PublicRelayData(c *gin.Context, data []byte, status int) ([]byte, bool) {
+	route := RequestUserRoute(c)
+	if route == nil {
+		return common.RedactPublicErrorJSON(data, status, c.GetString(common.RequestIdKey))
+	}
+	if status >= 400 {
+		body, _ := common.Marshal(map[string]any{"error": map[string]string{"type": "upstream_error", "code": "upstream_error", "message": common.PublicErrorMessage(status, c.GetString(common.RequestIdKey))}})
+		return body, true
+	}
+	data, redacted := common.ProjectPublicErrorJSON(data, status, c.GetString(common.RequestIdKey), true)
+	if route.Model != "" && gjson.ValidBytes(data) {
+		for _, key := range []string{"model", "response.model", "message.model", "modelVersion", "session.model"} {
+			if v := gjson.GetBytes(data, key); v.Type == gjson.String && v.Str != route.Model {
+				if updated, err := sjson.SetBytes(data, key, route.Model); err == nil {
+					data = updated
+				}
+			}
+		}
+	}
+	return data, redacted
 }

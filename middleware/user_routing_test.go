@@ -70,7 +70,7 @@ func TestUserRoutingProtocolsPlaygroundAffinityAndBilling(t *testing.T) {
 				if strings.HasPrefix(path, "/pg/") {
 					c.Set("group", "default")
 				}
-				common.SetContextKey(c, constant.ContextKeyModelNameRPMChecked, true)
+
 				Distribute()(c)
 				require.False(t, c.IsAborted(), rec.Body.String())
 				assert.Equal(t, 9401, c.GetInt("channel_id"))

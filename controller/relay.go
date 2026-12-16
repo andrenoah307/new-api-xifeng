@@ -157,6 +157,10 @@ func Relay(c *gin.Context, relayFormat types.RelayFormat) {
 				c.Writer.Written() {
 				return
 			}
+			// Replace only the outbound projection, after retry, logs and settlement.
+			if service.RequestUserRoute(c) != nil && (newAPIError.GetErrorType() != types.ErrorTypeNewAPIError || newAPIError.StatusCode >= 500) {
+				newAPIError = types.NewErrorWithStatusCode(errors.New(common.PublicErrorMessage(newAPIError.StatusCode, requestId)), types.ErrorCodeBadResponseStatusCode, newAPIError.StatusCode)
+			}
 			switch relayFormat {
 			case types.RelayFormatOpenAIRealtime:
 				helper.WssError(c, ws, newAPIError.ToPublicOpenAIError(requestId))
@@ -1086,7 +1090,7 @@ func respondTaskError(c *gin.Context, taskErr *dto.TaskError) {
 	redacted := false
 	probe, err := common.Marshal(map[string]interface{}{"error": taskErr})
 	if err == nil {
-		if clean, changed := common.RedactPublicErrorJSON(probe, taskErr.StatusCode, c.GetString(common.RequestIdKey)); changed {
+		if clean, changed := common.ProjectPublicErrorJSON(probe, taskErr.StatusCode, c.GetString(common.RequestIdKey), service.RequestUserRoute(c) != nil); changed {
 			var envelope struct {
 				Error dto.TaskError `json:"error"`
 			}

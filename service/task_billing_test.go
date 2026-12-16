@@ -826,3 +826,25 @@ func TestSettle_NonPerCallBilling_AppliesAdaptorAdjustment(t *testing.T) {
 	require.NotNil(t, log)
 	assert.Equal(t, model.LogTypeRefund, log.Type)
 }
+
+func TestRecalculateTaskQuotaByTokensUsesSubmissionPrice(t *testing.T) {
+	truncate(t)
+	seedUser(t, 81, 10000)
+	seedToken(t, 82, 81, "snapshot-test", 5000)
+	seedChannel(t, 83)
+	task := makeTask(81, 83, 100, 82, BillingSourceWallet, 0)
+	task.Group = "source"
+	task.PrivateData.BillingContext.ModelRatio = 2
+	task.PrivateData.BillingContext.GroupRatio = 0.75
+	task.PrivateData.BillingContext.ModelPrice = -1
+	require.NoError(t, model.DB.Create(task).Error)
+	RecalculateTaskQuotaByTokens(context.Background(), task, 200)
+	assert.Equal(t, 300, task.Quota)
+	assert.Equal(t, 9800, getUserQuota(t, 81))
+	assert.Equal(t, 4800, getTokenRemainQuota(t, 82))
+	log := getLastLog(t)
+	require.NotNil(t, log)
+	assert.Equal(t, 82, log.TokenId)
+	assert.Equal(t, "source", log.Group)
+	assert.Equal(t, 200, log.Quota)
+}
