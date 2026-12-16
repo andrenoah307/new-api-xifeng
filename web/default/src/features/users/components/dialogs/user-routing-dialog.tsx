@@ -60,12 +60,10 @@ export function UserRoutingDialog(props: RoutingProps) {
   const queryClient = useQueryClient()
   const { t } = useTranslation()
   const actions = {
-    mark: t('Mark as enterprise users'),
-    unmark: t('Remove enterprise status'),
     apply: t('Replace personal routing rules'),
     clear: t('Clear personal routing rules'),
   }
-  const [action, setAction] = useState<keyof typeof actions>('mark')
+  const [action, setAction] = useState<keyof typeof actions>('apply')
   const editRules = mode !== 'batch' || action === 'apply'
   let title = t('Batch routing')
   if (props.mode === 'personal') {

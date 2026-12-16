@@ -61,6 +61,7 @@ import {
 import { getUserActionMessage } from '../lib'
 import type { User, ManageUserAction } from '../types'
 import { RoleManagementDialog } from './dialogs/role-management-dialog'
+import { UserActionConfirm } from './dialogs/user-action-confirm'
 import { UserBindingDialog } from './dialogs/user-binding-dialog'
 import { useUsers } from './users-provider'
 
@@ -73,6 +74,10 @@ export function DataTableRowActions({ row }: DataTableRowActionsProps) {
   const user = row.original
   const myRole = useAuthStore((state) => state.auth.user?.role ?? 1)
   const { setOpen, setCurrentRow, triggerRefresh } = useUsers()
+  const [pending, setPending] = useState<'mark' | 'unmark' | 'clear' | null>(
+    null
+  )
+  const enterprise = user.admin_attributes?.includes('enterprise')
   const [resetPasskeyOpen, setResetPasskeyOpen] = useState(false)
   const [resetTwoFAOpen, setResetTwoFAOpen] = useState(false)
   const [bindingDialogOpen, setBindingDialogOpen] = useState(false)
@@ -243,19 +248,31 @@ export function DataTableRowActions({ row }: DataTableRowActionsProps) {
 
         <DropdownMenuSeparator />
 
-        {myRole >= USER_ROLE.ADMIN && (
-          <DropdownMenuItem
-            disabled={myRole !== USER_ROLE.ROOT && myRole <= user.role}
-            onClick={() => {
-              setCurrentRow(user)
-              setOpen('routing')
-            }}
-          >
-            {t('User Routing')}
-            <DropdownMenuShortcut>
-              <Route size={16} />
-            </DropdownMenuShortcut>
-          </DropdownMenuItem>
+        {myRole === USER_ROLE.ROOT && (
+          <>
+            <DropdownMenuItem
+              onClick={() => setPending(enterprise ? 'unmark' : 'mark')}
+            >
+              {enterprise
+                ? t('Remove enterprise status')
+                : t('Mark as enterprise users')}
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem
+              onClick={() => {
+                setCurrentRow(user)
+                setOpen('routing')
+              }}
+            >
+              {t('Replace personal routing rules')}
+              <DropdownMenuShortcut>
+                <Route size={16} />
+              </DropdownMenuShortcut>
+            </DropdownMenuItem>
+            <DropdownMenuItem onClick={() => setPending('clear')}>
+              {t('Clear personal routing rules')}
+            </DropdownMenuItem>
+          </>
         )}
 
         <DropdownMenuItem
@@ -298,6 +315,13 @@ export function DataTableRowActions({ row }: DataTableRowActionsProps) {
         </DropdownMenuItem>
       </DataTableRowActionMenu>
 
+      {myRole === USER_ROLE.ROOT && pending && (
+        <UserActionConfirm
+          targets={[user]}
+          action={pending}
+          onClose={() => setPending(null)}
+        />
+      )}
       <ConfirmDialog
         open={resetPasskeyOpen}
         onOpenChange={setResetPasskeyOpen}

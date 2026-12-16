@@ -13,9 +13,44 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
+func validTargetIDs(ids []int) bool {
+	valid := len(ids) > 0 && len(ids) <= 200
+	seen := make(map[int]bool)
+	for _, id := range ids {
+		if id <= 0 || seen[id] {
+			valid = false
+		}
+		seen[id] = true
+	}
+	return valid
+}
+
+func BatchEnterpriseAttribute(c *gin.Context) {
+	if c.GetInt("role") != common.RoleRootUser {
+		common.ApiErrorI18n(c, i18n.MsgUserNoPermissionSameLevel)
+		return
+	}
+	var req struct {
+		Action string `json:"action"`
+		IDs    []int  `json:"user_ids"`
+	}
+	if err := common.DecodeJson(http.MaxBytesReader(c.Writer, c.Request.Body, 32<<10), &req); err != nil || !validTargetIDs(req.IDs) || (req.Action != "mark" && req.Action != "unmark") {
+		common.ApiErrorI18n(c, i18n.MsgInvalidParams)
+		return
+	}
+	if err := model.SetEnterpriseAttribute(req.IDs, req.Action == "mark"); err != nil {
+		common.SysError("enterprise attribute update: " + err.Error())
+		common.ApiErrorI18n(c, i18n.MsgOperationFailed)
+		return
+	}
+	model.RecordOperationAuditLog(c.GetInt("id"), "Updated user attributes", c.ClientIP(), "user_attribute_batch", nil, map[string]interface{}{"attribute": model.EnterpriseAttribute, "action": req.Action, "user_ids": req.IDs}, nil)
+	common.SetContextKey(c, constant.ContextKeyAuditLogged, true)
+	common.ApiSuccess(c, nil)
+}
+
 func BatchUserRouting(c *gin.Context) {
 	role := c.GetInt("role")
-	if role < common.RoleAdminUser {
+	if role != common.RoleRootUser {
 		common.ApiErrorI18n(c, i18n.MsgUserNoPermissionSameLevel)
 		return
 	}
@@ -37,20 +72,13 @@ func BatchUserRouting(c *gin.Context) {
 		common.ApiErrorI18n(c, i18n.MsgInvalidParams)
 		return
 	}
-	valid := len(req.IDs) > 0 && len(req.IDs) <= 200
-	seen := make(map[int]bool)
-	for _, id := range req.IDs {
-		if id <= 0 || seen[id] {
-			valid = false
-		}
-		seen[id] = true
-	}
+	valid := validTargetIDs(req.IDs)
 	switch req.Action {
 	case "enterprise":
 		valid = len(req.IDs) == 0 && req.Rules != nil && validUserRoutingRules(req.Rules)
 	case "apply":
 		valid = valid && len(req.Rules) > 0 && validUserRoutingRules(req.Rules)
-	case "clear", "mark", "unmark":
+	case "clear":
 		valid = valid && req.Rules == nil
 	default:
 		valid = false
@@ -71,18 +99,18 @@ func BatchUserRouting(c *gin.Context) {
 
 // UserRouting handles only the administrator routes, never self-service data.
 func UserRouting(c *gin.Context) {
+	if c.GetInt("role") != common.RoleRootUser {
+		common.ApiErrorI18n(c, i18n.MsgUserNoPermissionSameLevel)
+		return
+	}
 	id, err := strconv.Atoi(c.Param("id"))
 	if err != nil || id <= 0 {
 		common.ApiErrorI18n(c, i18n.MsgInvalidParams)
 		return
 	}
-	user, err := model.GetUserById(id, false)
+	_, err = model.GetUserById(id, false)
 	if err != nil {
 		common.ApiErrorI18n(c, i18n.MsgInvalidParams)
-		return
-	}
-	if c.GetInt("role") < common.RoleAdminUser || !canManageTargetRole(c.GetInt("role"), user.Role) {
-		common.ApiErrorI18n(c, i18n.MsgUserNoPermissionSameLevel)
 		return
 	}
 	if c.Request.Method == http.MethodGet {

@@ -22,8 +22,11 @@ import { useTranslation } from 'react-i18next'
 
 import { DataTableBulkActions as BulkActionsToolbar } from '@/components/data-table'
 import { Button } from '@/components/ui/button'
+import { useAuthStore } from '@/stores/auth-store'
 
+import { USER_ROLE } from '../constants'
 import type { User } from '../types'
+import { UserActionConfirm } from './dialogs/user-action-confirm'
 import { UserRoutingDialog } from './dialogs/user-routing-dialog'
 
 interface DataTableBulkActionsProps {
@@ -32,31 +35,46 @@ interface DataTableBulkActionsProps {
 
 export function DataTableBulkActions({ table }: DataTableBulkActionsProps) {
   const { t } = useTranslation()
-  const [targets, setTargets] = useState<User[]>([])
+  const root = useAuthStore((state) => state.auth.user?.role === USER_ROLE.ROOT)
+  const [selection, setSelection] = useState<{
+    action: 'mark' | 'unmark' | 'routing'
+    targets: User[]
+  } | null>(null)
+  if (!root) return null
+  const select = (action: 'mark' | 'unmark' | 'routing') => {
+    const targets = table
+      .getFilteredSelectedRowModel()
+      .rows.map((row) => row.original)
+    if (targets.length) setSelection({ action, targets })
+  }
   return (
     <>
       <BulkActionsToolbar table={table} entityName='user'>
-        <Button
-          size='sm'
-          variant='outline'
-          onClick={() =>
-            setTargets(
-              table
-                .getFilteredSelectedRowModel()
-                .rows.map((row) => row.original)
-            )
-          }
-        >
+        <Button size='sm' variant='outline' onClick={() => select('mark')}>
+          {t('Mark as enterprise users')}
+        </Button>
+        <Button size='sm' variant='outline' onClick={() => select('unmark')}>
+          {t('Remove enterprise status')}
+        </Button>
+        <Button size='sm' variant='outline' onClick={() => select('routing')}>
           {t('Batch routing')}
         </Button>
       </BulkActionsToolbar>
-      {targets.length > 0 && (
+      {selection?.action === 'routing' && (
         <UserRoutingDialog
           mode='batch'
-          targets={targets}
+          targets={selection.targets}
           onOpenChange={(open) => {
-            if (!open) setTargets([])
+            if (!open) setSelection(null)
           }}
+          onSaved={() => table.resetRowSelection()}
+        />
+      )}
+      {selection && selection.action !== 'routing' && (
+        <UserActionConfirm
+          action={selection.action}
+          targets={selection.targets}
+          onClose={() => setSelection(null)}
           onSaved={() => table.resetRowSelection()}
         />
       )}
