@@ -21,6 +21,7 @@ import { useTranslation } from 'react-i18next'
 
 import { SectionPageLayout } from '@/components/layout'
 import { Button } from '@/components/ui/button'
+import { useAuthStore } from '@/stores/auth-store'
 
 import { ManualTopupDialog } from './components/dialogs/manual-topup-dialog'
 import { UserRoutingDialog } from './components/dialogs/user-routing-dialog'
@@ -29,10 +30,12 @@ import { UsersMutateDrawer } from './components/users-mutate-drawer'
 import { UsersPrimaryButtons } from './components/users-primary-buttons'
 import { UsersProvider, useUsers } from './components/users-provider'
 import { UsersTable } from './components/users-table'
+import { USER_ROLE } from './constants'
 
 function UsersContent() {
   const { t } = useTranslation()
   const { open, setOpen, currentRow } = useUsers()
+  const root = useAuthStore((state) => state.auth.user?.role === USER_ROLE.ROOT)
   const [enterpriseOpen, setEnterpriseOpen] = useState(false)
 
   return (
@@ -40,9 +43,11 @@ function UsersContent() {
       <SectionPageLayout fixedContent>
         <SectionPageLayout.Title>{t('Users')}</SectionPageLayout.Title>
         <SectionPageLayout.Actions>
-          <Button variant='outline' onClick={() => setEnterpriseOpen(true)}>
-            {t('Enterprise routing')}
-          </Button>
+          {root && (
+            <Button variant='outline' onClick={() => setEnterpriseOpen(true)}>
+              {t('Enterprise routing')}
+            </Button>
+          )}
           <UsersPrimaryButtons />
         </SectionPageLayout.Actions>
         <SectionPageLayout.Content>
@@ -56,13 +61,13 @@ function UsersContent() {
         currentRow={open === 'update' ? currentRow || undefined : undefined}
       />
       <UsersDeleteDialog />
-      {enterpriseOpen && (
+      {root && enterpriseOpen && (
         <UserRoutingDialog mode='enterprise' onOpenChange={setEnterpriseOpen} />
       )}
       {open === 'manual-topup' && currentRow && (
         <ManualTopupDialog user={currentRow} onClose={() => setOpen(null)} />
       )}
-      {open === 'routing' && currentRow && (
+      {root && open === 'routing' && currentRow && (
         <UserRoutingDialog
           mode='personal'
           user={currentRow}

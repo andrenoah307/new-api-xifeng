@@ -22,21 +22,21 @@ func TestBatchUserRoutingAndEnterpriseFallback(t *testing.T) {
 		if i == 2 {
 			role = common.RoleAdminUser
 		}
-		require.NoError(t, db.Create(&model.User{Id: 81 + i, Username: name, Role: role, AffCode: name}).Error)
+		require.NoError(t, db.Create(&model.User{Id: 81 + i, Username: name, Role: role, Group: "original", AffCode: name}).Error)
 	}
 	t.Cleanup(func() {
 		require.NoError(t, db.Where("1=1").Delete(&model.UserAttribute{}).Error)
 		require.NoError(t, db.Where("1=1").Delete(&model.AttributeRoutingPolicy{}).Error)
 		require.NoError(t, model.RefreshUserRoutingPolicies())
 	})
-	put := func(role int, body string, want bool) {
+	put := func(handler gin.HandlerFunc, role int, body string, want bool) {
 		t.Helper()
 		rec := httptest.NewRecorder()
 		c, _ := gin.CreateTestContext(rec)
 		c.Set("role", role)
 		c.Set("id", 90)
 		c.Request = httptest.NewRequest(http.MethodPut, "/api/user/routing/batch", strings.NewReader(body))
-		BatchUserRouting(c)
+		handler(c)
 		var result struct {
 			Success bool `json:"success"`
 		}
@@ -48,29 +48,45 @@ func TestBatchUserRoutingAndEnterpriseFallback(t *testing.T) {
 		c.Set("id", id)
 		return c
 	}
-	admin := common.RoleAdminUser
+	admin := common.RoleRootUser
 	const mark = `{"action":"mark","user_ids":[81,82]}`
-	put(common.RoleCommonUser, mark, false)
-	put(admin, `{"action":"mark","user_ids":[81,83]}`, false)
-	put(admin, `{"action":"mark","user_ids":[81,99]}`, false)
-	put(admin, `{"action":"enterprise","rules":[{"model":"a","target_group":"default","enabled":true}]}`, true)
+	put(BatchUserRouting, admin, mark, false)
+	put(BatchEnterpriseAttribute, admin, `{"action":"clear","user_ids":[81]}`, false)
+	put(BatchEnterpriseAttribute, common.RoleCommonUser, mark, false)
+	put(BatchEnterpriseAttribute, common.RoleAdminUser, mark, false)
+	put(BatchUserRouting, common.RoleAdminUser, `{"action":"enterprise","rules":[]}`, false)
+	put(BatchUserRouting, common.RoleAdminUser, `{"action":"clear","user_ids":[81]}`, false)
+	put(BatchEnterpriseAttribute, admin, `{"action":"mark","user_ids":[81,99]}`, false)
+	put(BatchUserRouting, admin, `{"action":"enterprise","rules":[{"model":"a","target_group":"default","enabled":true}]}`, true)
 	assert.Equal(t, "source", service.UserRoutingTargetGroup(ctx(81), "source", "a"))
-	put(admin, mark, true)
-	put(admin, mark, true)
+	put(BatchEnterpriseAttribute, admin, mark, true)
+	put(BatchEnterpriseAttribute, admin, mark, true)
+	var user model.User
+	require.NoError(t, db.First(&user, 81).Error)
+	assert.Equal(t, "original", user.Group)
+	for _, role := range []int{common.RoleAdminUser, common.RoleRootUser} {
+		data, err := common.Marshal(adminUserRows([]*model.User{&user}, role))
+		require.NoError(t, err)
+		if role == common.RoleRootUser {
+			assert.Contains(t, string(data), `"admin_attributes":["enterprise"]`)
+		} else {
+			assert.NotContains(t, string(data), `admin_attributes`)
+		}
+	}
 	assert.Equal(t, "default", service.UserRoutingTargetGroup(ctx(81), "source", "a"))
 	assert.Equal(t, "source", service.UserRoutingTargetGroup(ctx(82), "source", "b"))
 	assert.Equal(t, "source", service.UserRoutingTargetGroup(ctx(83), "source", "a"))
-	put(admin, `{"action":"apply","user_ids":[81,82],"rules":[]}`, false)
-	put(admin, `{"action":"apply","user_ids":[81,82],"rules":[{"model":"a","target_group":"default","enabled":false}]}`, true)
+	put(BatchUserRouting, admin, `{"action":"apply","user_ids":[81,82],"rules":[]}`, false)
+	put(BatchUserRouting, admin, `{"action":"apply","user_ids":[81,82],"rules":[{"model":"a","target_group":"default","enabled":false}]}`, true)
 	assert.Equal(t, "default", service.UserRoutingTargetGroup(ctx(82), "source", "a"))
 	require.NoError(t, model.SaveUserRoutingRules(81, []model.UserRoutingRule{{Model: "a", TargetGroup: "personal", Enabled: true}}))
 	require.NoError(t, model.RefreshUserRoutingPolicies())
 	old := ctx(81)
 	assert.Equal(t, "personal", service.UserRoutingTargetGroup(old, "source", "a"))
-	put(admin, `{"action":"clear","user_ids":[81,82]}`, true)
+	put(BatchUserRouting, admin, `{"action":"clear","user_ids":[81,82]}`, true)
 	assert.Equal(t, "personal", service.UserRoutingTargetGroup(old, "source", "a"))
 	assert.Equal(t, "default", service.UserRoutingTargetGroup(ctx(81), "source", "a"))
-	put(admin, `{"action":"unmark","user_ids":[81]}`, true)
+	put(BatchEnterpriseAttribute, admin, `{"action":"unmark","user_ids":[81]}`, true)
 	assert.Equal(t, "source", service.UserRoutingTargetGroup(ctx(81), "source", "a"))
 	assert.Equal(t, "default", service.UserRoutingTargetGroup(ctx(82), "source", "a"))
 }
@@ -88,12 +104,14 @@ func TestUserRoutingAdminPermissionsAndSave(t *testing.T) {
 	}{
 		{"ordinary read", common.RoleCommonUser, http.MethodGet, "", false},
 		{"ordinary write", common.RoleCommonUser, http.MethodPut, `{"rules":[]}`, false},
-		{"missing rules", common.RoleAdminUser, http.MethodPut, `{}`, false},
-		{"null rules", common.RoleAdminUser, http.MethodPut, `{"rules":null}`, false},
-		{"invalid group", common.RoleAdminUser, http.MethodPut, `{"rules":[{"target_group":"nonexistent","enabled":true}]}`, false},
-		{"auto target", common.RoleAdminUser, http.MethodPut, `{"rules":[{"target_group":"auto","enabled":true}]}`, false},
-		{"save", common.RoleAdminUser, http.MethodPut, `{"rules":[{"model":"model-a","target_group":"default","enabled":true}]}`, true},
-		{"read", common.RoleAdminUser, http.MethodGet, "", true},
+		{"admin read", common.RoleAdminUser, http.MethodGet, "", false},
+		{"admin write", common.RoleAdminUser, http.MethodPut, `{"rules":[]}`, false},
+		{"missing rules", common.RoleRootUser, http.MethodPut, `{}`, false},
+		{"null rules", common.RoleRootUser, http.MethodPut, `{"rules":null}`, false},
+		{"invalid group", common.RoleRootUser, http.MethodPut, `{"rules":[{"target_group":"nonexistent","enabled":true}]}`, false},
+		{"auto target", common.RoleRootUser, http.MethodPut, `{"rules":[{"target_group":"auto","enabled":true}]}`, false},
+		{"save", common.RoleRootUser, http.MethodPut, `{"rules":[{"model":"model-a","target_group":"default","enabled":true}]}`, true},
+		{"read", common.RoleRootUser, http.MethodGet, "", true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			rec := httptest.NewRecorder()

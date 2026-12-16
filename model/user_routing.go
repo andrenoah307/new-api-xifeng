@@ -103,14 +103,62 @@ func GetEnterpriseRoutingRules() ([]UserRoutingRule, error) {
 }
 
 func SaveUserRoutingRules(userID int, rules []UserRoutingRule) error {
-	return saveRouting([]int{userID}, "apply", rules, nil)
+	return saveRouting([]int{userID}, "apply", rules, false)
 }
 
 func BatchUserRouting(ids []int, action string, rules []UserRoutingRule, actorRole int) error {
-	return saveRouting(ids, action, rules, &actorRole)
+	if actorRole != common.RoleRootUser || (action != "enterprise" && action != "apply" && action != "clear") {
+		return gorm.ErrInvalidData
+	}
+	return saveRouting(ids, action, rules, true)
 }
 
-func saveRouting(ids []int, action string, rules []UserRoutingRule, actorRole *int) error {
+func SetEnterpriseAttribute(ids []int, enabled bool) error {
+	userRoutingWriteMu.Lock()
+	defer userRoutingWriteMu.Unlock()
+	err := DB.Transaction(func(tx *gorm.DB) error {
+		if err := lockAttributeTargets(tx, ids); err != nil {
+			return err
+		}
+		if enabled {
+
+			rows := make([]UserAttribute, 0, len(ids))
+			for _, id := range ids {
+				rows = append(rows, UserAttribute{UserID: id, Attribute: EnterpriseAttribute})
+			}
+			return tx.Clauses(clause.OnConflict{DoNothing: true}).Create(&rows).Error
+		}
+
+		return tx.Where("attribute = ? AND user_id IN ?", EnterpriseAttribute, ids).Delete(&UserAttribute{}).Error
+	})
+	if err != nil {
+		return err
+	}
+	userRoutingCache.Lock()
+	defer userRoutingCache.Unlock()
+	for _, id := range ids {
+		key := UserAttribute{UserID: id, Attribute: EnterpriseAttribute}
+		if enabled {
+			userRoutingCache.members[key] = true
+		} else {
+			delete(userRoutingCache.members, key)
+		}
+	}
+	return nil
+}
+
+func lockAttributeTargets(tx *gorm.DB, ids []int) error {
+	var users []User
+	if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Select("id").Where("id IN ?", ids).Order("id").Find(&users).Error; err != nil {
+		return err
+	}
+	if len(users) != len(ids) {
+		return gorm.ErrRecordNotFound
+	}
+	return nil
+}
+
+func saveRouting(ids []int, action string, rules []UserRoutingRule, validateTargets bool) error {
 	data, err := common.Marshal(rules)
 	if err != nil {
 		return err
@@ -118,30 +166,14 @@ func saveRouting(ids []int, action string, rules []UserRoutingRule, actorRole *i
 	userRoutingWriteMu.Lock()
 	defer userRoutingWriteMu.Unlock()
 	err = DB.Transaction(func(tx *gorm.DB) error {
-		if actorRole != nil && len(ids) > 0 {
-			var users []User
-			q := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Select("id", "role").Where("id IN ?", ids).Order("id")
-			if *actorRole != common.RoleRootUser {
-				q = q.Where("role < ?", *actorRole)
-			}
-			if err := q.Find(&users).Error; err != nil {
+		if validateTargets && len(ids) > 0 {
+			if err := lockAttributeTargets(tx, ids); err != nil {
 				return err
-			}
-			if len(users) != len(ids) {
-				return gorm.ErrRecordNotFound
 			}
 		}
 		switch action {
 		case "enterprise":
 			return tx.Clauses(clause.OnConflict{Columns: []clause.Column{{Name: "attribute"}}, DoUpdates: clause.AssignmentColumns([]string{"rules"})}).Create(&AttributeRoutingPolicy{Attribute: EnterpriseAttribute, Rules: string(data)}).Error
-		case "mark":
-			rows := make([]UserAttribute, 0, len(ids))
-			for _, id := range ids {
-				rows = append(rows, UserAttribute{UserID: id, Attribute: EnterpriseAttribute})
-			}
-			return tx.Clauses(clause.OnConflict{DoNothing: true}).Create(&rows).Error
-		case "unmark":
-			return tx.Where("attribute = ? AND user_id IN ?", EnterpriseAttribute, ids).Delete(&UserAttribute{}).Error
 		case "clear", "apply":
 			if len(rules) == 0 {
 				return tx.Where("user_id IN ?", ids).Delete(&UserRoutingPolicy{}).Error
@@ -166,18 +198,10 @@ func saveRouting(ids []int, action string, rules []UserRoutingRule, actorRole *i
 		return nil
 	}
 	for _, id := range ids {
-		key := UserAttribute{UserID: id, Attribute: EnterpriseAttribute}
-		switch action {
-		case "mark":
-			userRoutingCache.members[key] = true
-		case "unmark":
-			delete(userRoutingCache.members, key)
-		default:
-			if len(rules) == 0 {
-				delete(userRoutingCache.policies, id)
-			} else {
-				userRoutingCache.policies[id] = copyRules
-			}
+		if len(rules) == 0 {
+			delete(userRoutingCache.policies, id)
+		} else {
+			userRoutingCache.policies[id] = copyRules
 		}
 	}
 	return nil

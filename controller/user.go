@@ -325,7 +325,7 @@ func Register(c *gin.Context) {
 }
 
 // Only the two admin list endpoints include private account attributes.
-func adminUserRows(users []*model.User) any {
+func adminUserRows(users []*model.User, role int) any {
 	type row struct {
 		*model.User
 		Attributes []string `json:"admin_attributes,omitempty"`
@@ -333,7 +333,11 @@ func adminUserRows(users []*model.User) any {
 	rows := make([]row, 0, len(users))
 	for _, u := range users {
 		u.AffCount = model.GetInviteCount(u.Id)
-		rows = append(rows, row{u, model.CachedAdminAttributes(u.Id)})
+		item := row{User: u}
+		if role == common.RoleRootUser {
+			item.Attributes = model.CachedAdminAttributes(u.Id)
+		}
+		rows = append(rows, item)
 	}
 	return rows
 }
@@ -346,7 +350,7 @@ func GetAllUsers(c *gin.Context) {
 		return
 	}
 	pageInfo.SetTotal(int(total))
-	pageInfo.SetItems(adminUserRows(users))
+	pageInfo.SetItems(adminUserRows(users, c.GetInt("role")))
 
 	common.ApiSuccess(c, pageInfo)
 	return
@@ -374,7 +378,7 @@ func SearchUsers(c *gin.Context) {
 		return
 	}
 	pageInfo.SetTotal(int(total))
-	pageInfo.SetItems(adminUserRows(users))
+	pageInfo.SetItems(adminUserRows(users, c.GetInt("role")))
 	common.ApiSuccess(c, pageInfo)
 	return
 }
