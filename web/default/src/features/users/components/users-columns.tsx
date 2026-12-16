@@ -103,6 +103,11 @@ export function useUsersColumns(): ColumnDef<User>[] {
               <LongText className='max-w-[140px] font-medium'>
                 {username}
               </LongText>
+              {row.original.admin_attributes?.includes('enterprise') && (
+                <StatusBadge variant='success' copyable={false}>
+                  {t('Enterprise user')}
+                </StatusBadge>
+              )}
               {remark && (
                 <Tooltip>
                   <TooltipTrigger

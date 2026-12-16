@@ -149,6 +149,8 @@ func SetApiRouter(router *gin.Engine) {
 				adminRoute.DELETE("/:id/oauth/bindings/:provider_id", controller.UnbindCustomOAuthByAdmin)
 				adminRoute.DELETE("/:id/bindings/:binding_type", controller.AdminClearUserBinding)
 				adminRoute.GET("/:id", controller.GetUser)
+				adminRoute.GET("/routing/enterprise", controller.BatchUserRouting)
+				adminRoute.PUT("/routing/batch", controller.BatchUserRouting)
 				adminRoute.GET("/:id/routing", controller.UserRouting)
 				adminRoute.PUT("/:id/routing", controller.UserRouting)
 				adminRoute.POST("/", controller.CreateUser)

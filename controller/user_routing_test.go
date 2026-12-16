@@ -8,10 +8,72 @@ import (
 
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/model"
+	"github.com/QuantumNous/new-api/service"
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+func TestBatchUserRoutingAndEnterpriseFallback(t *testing.T) {
+	db := setupUserRedemptionControllerDB(t)
+	require.NoError(t, db.AutoMigrate(&model.UserRoutingPolicy{}, &model.UserAttribute{}, &model.AttributeRoutingPolicy{}, &model.Log{}))
+	for i, name := range []string{"one", "two", "admin"} {
+		role := common.RoleCommonUser
+		if i == 2 {
+			role = common.RoleAdminUser
+		}
+		require.NoError(t, db.Create(&model.User{Id: 81 + i, Username: name, Role: role, AffCode: name}).Error)
+	}
+	t.Cleanup(func() {
+		require.NoError(t, db.Where("1=1").Delete(&model.UserAttribute{}).Error)
+		require.NoError(t, db.Where("1=1").Delete(&model.AttributeRoutingPolicy{}).Error)
+		require.NoError(t, model.RefreshUserRoutingPolicies())
+	})
+	put := func(role int, body string, want bool) {
+		t.Helper()
+		rec := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(rec)
+		c.Set("role", role)
+		c.Set("id", 90)
+		c.Request = httptest.NewRequest(http.MethodPut, "/api/user/routing/batch", strings.NewReader(body))
+		BatchUserRouting(c)
+		var result struct {
+			Success bool `json:"success"`
+		}
+		require.NoError(t, common.Unmarshal(rec.Body.Bytes(), &result))
+		require.Equal(t, want, result.Success, body)
+	}
+	ctx := func(id int) *gin.Context {
+		c, _ := gin.CreateTestContext(httptest.NewRecorder())
+		c.Set("id", id)
+		return c
+	}
+	admin := common.RoleAdminUser
+	const mark = `{"action":"mark","user_ids":[81,82]}`
+	put(common.RoleCommonUser, mark, false)
+	put(admin, `{"action":"mark","user_ids":[81,83]}`, false)
+	put(admin, `{"action":"mark","user_ids":[81,99]}`, false)
+	put(admin, `{"action":"enterprise","rules":[{"model":"a","target_group":"default","enabled":true}]}`, true)
+	assert.Equal(t, "source", service.UserRoutingTargetGroup(ctx(81), "source", "a"))
+	put(admin, mark, true)
+	put(admin, mark, true)
+	assert.Equal(t, "default", service.UserRoutingTargetGroup(ctx(81), "source", "a"))
+	assert.Equal(t, "source", service.UserRoutingTargetGroup(ctx(82), "source", "b"))
+	assert.Equal(t, "source", service.UserRoutingTargetGroup(ctx(83), "source", "a"))
+	put(admin, `{"action":"apply","user_ids":[81,82],"rules":[]}`, false)
+	put(admin, `{"action":"apply","user_ids":[81,82],"rules":[{"model":"a","target_group":"default","enabled":false}]}`, true)
+	assert.Equal(t, "default", service.UserRoutingTargetGroup(ctx(82), "source", "a"))
+	require.NoError(t, model.SaveUserRoutingRules(81, []model.UserRoutingRule{{Model: "a", TargetGroup: "personal", Enabled: true}}))
+	require.NoError(t, model.RefreshUserRoutingPolicies())
+	old := ctx(81)
+	assert.Equal(t, "personal", service.UserRoutingTargetGroup(old, "source", "a"))
+	put(admin, `{"action":"clear","user_ids":[81,82]}`, true)
+	assert.Equal(t, "personal", service.UserRoutingTargetGroup(old, "source", "a"))
+	assert.Equal(t, "default", service.UserRoutingTargetGroup(ctx(81), "source", "a"))
+	put(admin, `{"action":"unmark","user_ids":[81]}`, true)
+	assert.Equal(t, "source", service.UserRoutingTargetGroup(ctx(81), "source", "a"))
+	assert.Equal(t, "default", service.UserRoutingTargetGroup(ctx(82), "source", "a"))
+}
 
 func TestUserRoutingAdminPermissionsAndSave(t *testing.T) {
 	db := setupUserRedemptionControllerDB(t)

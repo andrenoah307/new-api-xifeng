@@ -16,9 +16,11 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { SectionPageLayout } from '@/components/layout'
+import { Button } from '@/components/ui/button'
 
 import { UserRoutingDialog } from './components/dialogs/user-routing-dialog'
 import { UsersDeleteDialog } from './components/users-delete-dialog'
@@ -30,12 +32,16 @@ import { UsersTable } from './components/users-table'
 function UsersContent() {
   const { t } = useTranslation()
   const { open, setOpen, currentRow } = useUsers()
+  const [enterpriseOpen, setEnterpriseOpen] = useState(false)
 
   return (
     <>
       <SectionPageLayout fixedContent>
         <SectionPageLayout.Title>{t('Users')}</SectionPageLayout.Title>
         <SectionPageLayout.Actions>
+          <Button variant='outline' onClick={() => setEnterpriseOpen(true)}>
+            {t('Enterprise routing')}
+          </Button>
           <UsersPrimaryButtons />
         </SectionPageLayout.Actions>
         <SectionPageLayout.Content>
@@ -49,8 +55,12 @@ function UsersContent() {
         currentRow={open === 'update' ? currentRow || undefined : undefined}
       />
       <UsersDeleteDialog />
+      {enterpriseOpen && (
+        <UserRoutingDialog mode='enterprise' onOpenChange={setEnterpriseOpen} />
+      )}
       {open === 'routing' && currentRow && (
         <UserRoutingDialog
+          mode='personal'
           user={currentRow}
           onOpenChange={(isOpen) => !isOpen && setOpen(null)}
         />

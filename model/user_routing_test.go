@@ -53,7 +53,7 @@ func TestUserRoutingLogsAndMonitoringKeepOriginalGroup(t *testing.T) {
 }
 
 func TestUserRoutingPolicyRefreshRetainsSnapshotOnFailure(t *testing.T) {
-	require.NoError(t, DB.AutoMigrate(&UserRoutingPolicy{}))
+	require.NoError(t, DB.AutoMigrate(&UserRoutingPolicy{}, &UserAttribute{}, &AttributeRoutingPolicy{}))
 	rules := []UserRoutingRule{{TargetGroup: "destination", Enabled: true}}
 	require.NoError(t, SaveUserRoutingRules(76, rules))
 	t.Cleanup(func() { require.NoError(t, SaveUserRoutingRules(76, nil)) })

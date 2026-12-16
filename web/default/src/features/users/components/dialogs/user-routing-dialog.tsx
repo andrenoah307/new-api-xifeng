@@ -1,3 +1,4 @@
+import { useQueryClient } from '@tanstack/react-query'
 /*
 Copyright (C) 2023-2026 QuantumNous
 
@@ -35,6 +36,8 @@ import {
 
 import {
   getGroups,
+  getEnterpriseRouting,
+  updateRoutingBatch,
   getUserRouting,
   saveUserRouting,
   type UserRoutingRule,
@@ -43,14 +46,32 @@ import type { User } from '../../types'
 
 type EditableRule = UserRoutingRule & { key: string }
 
-export function UserRoutingDialog({
-  user,
-  onOpenChange,
-}: {
-  user: User
+type RoutingProps = {
   onOpenChange: (open: boolean) => void
-}) {
+} & (
+  | { mode: 'personal'; user: User }
+  | { mode: 'enterprise' }
+  | { mode: 'batch'; targets: User[]; onSaved: () => void }
+)
+
+export function UserRoutingDialog(props: RoutingProps) {
+  const { mode, onOpenChange } = props
+  const userId = props.mode === 'personal' ? props.user.id : undefined
+  const queryClient = useQueryClient()
   const { t } = useTranslation()
+  const actions = {
+    mark: t('Mark as enterprise users'),
+    unmark: t('Remove enterprise status'),
+    apply: t('Replace personal routing rules'),
+    clear: t('Clear personal routing rules'),
+  }
+  const [action, setAction] = useState<keyof typeof actions>('mark')
+  const editRules = mode !== 'batch' || action === 'apply'
+  let title = t('Batch routing')
+  if (props.mode === 'personal') {
+    title = `${t('User Routing')} · ${props.user.username}`
+  }
+  if (mode === 'enterprise') title = t('Enterprise routing')
   const [rules, setRules] = useState<EditableRule[]>([])
   const [groups, setGroups] = useState<string[]>([])
   const [loading, setLoading] = useState(true)
@@ -62,14 +83,17 @@ export function UserRoutingDialog({
     let active = true
     setLoading(true)
     setFailed(false)
-    void Promise.all([getUserRouting(user.id), getGroups()])
+    let policyRequest = null
+    if (userId !== undefined) policyRequest = getUserRouting(userId)
+    if (mode === 'enterprise') policyRequest = getEnterpriseRouting()
+    void Promise.all([policyRequest, getGroups()])
       .then(([policy, available]) => {
         if (!active) return
-        if (!policy.success || !available.success) {
-          throw new Error(policy.message || available.message)
+        if ((mode !== 'batch' && !policy?.success) || !available.success) {
+          throw new Error(policy?.message || available.message)
         }
         setRules(
-          (policy.data ?? []).map((rule) => ({
+          (policy?.data ?? []).map((rule) => ({
             ...rule,
             key: crypto.randomUUID(),
           }))
@@ -87,7 +111,7 @@ export function UserRoutingDialog({
     return () => {
       active = false
     }
-  }, [user.id, reload, t])
+  }, [userId, mode, reload, t])
 
   const update = (key: string, patch: Partial<UserRoutingRule>) => {
     setRules((current) =>
@@ -102,22 +126,49 @@ export function UserRoutingDialog({
     })
   }
   const save = async () => {
+    if (
+      mode !== 'personal' &&
+      !window.confirm(
+        `${mode === 'batch' ? actions[action] : title} · ${props.mode === 'batch' ? props.targets.length : t('Enterprise user')}\n${t('Are you sure?')}`
+      )
+    ) {
+      return
+    }
     setSaving(true)
     try {
-      const result = await saveUserRouting(
-        user.id,
-        rules.map(({ source_group, model, target_group, enabled }) => ({
+      const payload = rules.map(
+        ({ source_group, model, target_group, enabled }) => ({
           source_group,
           model,
           target_group,
           enabled,
-        }))
+        })
       )
+      let result
+      if (props.mode === 'personal') {
+        result = await saveUserRouting(props.user.id, payload)
+      } else if (props.mode === 'enterprise') {
+        result = await updateRoutingBatch({
+          action: 'enterprise',
+          rules: payload,
+        })
+      } else {
+        const user_ids = props.targets.map((user) => user.id)
+        result = await updateRoutingBatch(
+          action === 'apply'
+            ? { action, user_ids, rules: payload }
+            : { action, user_ids }
+        )
+      }
       if (!result.success) {
         toast.error(result.message || t('Operation failed'))
         return
       }
       toast.success(t('Saved successfully'))
+      if (props.mode === 'batch') {
+        void queryClient.invalidateQueries({ queryKey: ['users'] })
+        props.onSaved()
+      }
       onOpenChange(false)
     } catch {
       toast.error(t('Operation failed'))
@@ -132,7 +183,7 @@ export function UserRoutingDialog({
       onOpenChange={(open) => {
         if (!saving) onOpenChange(open)
       }}
-      title={`${t('User Routing')} · ${user.username}`}
+      title={title}
       contentClassName='sm:max-w-3xl'
       footer={
         <>
@@ -149,11 +200,13 @@ export function UserRoutingDialog({
               loading ||
               failed ||
               saving ||
-              rules.some((rule) => !groups.includes(rule.target_group))
+              (mode === 'batch' && action === 'apply' && !rules.length) ||
+              (editRules &&
+                rules.some((rule) => !groups.includes(rule.target_group)))
             }
           >
             <Save className='size-4' />
-            {t('Save')}
+            {mode === 'batch' ? actions[action] : t('Save')}
           </Button>
         </>
       }
@@ -167,7 +220,34 @@ export function UserRoutingDialog({
           {t('Retry')}
         </Button>
       )}
-      {!loading && !failed && (
+      {mode !== 'personal' && (
+        <p className='text-muted-foreground text-sm'>
+          {t(
+            'Personal rules take priority. Enterprise rules apply to unmatched requests.'
+          )}
+        </p>
+      )}
+      {props.mode === 'batch' && (
+        <div className='space-y-3'>
+          <p className='max-h-28 overflow-y-auto text-sm'>
+            {t('Users')} ({props.targets.length}):{' '}
+            {props.targets.map((u) => `${u.username} (#${u.id})`).join(', ')}
+          </p>
+          <NativeSelect
+            aria-label={t('Batch routing')}
+            value={action}
+            disabled={saving}
+            onChange={(e) => setAction(e.target.value as keyof typeof actions)}
+          >
+            {Object.entries(actions).map(([key, label]) => (
+              <NativeSelectOption key={key} value={key}>
+                {label}
+              </NativeSelectOption>
+            ))}
+          </NativeSelect>
+        </div>
+      )}
+      {!loading && !failed && editRules && (
         <div className='space-y-3'>
           {rules.length === 0 && (
             <p className='text-muted-foreground py-6 text-center text-sm'>

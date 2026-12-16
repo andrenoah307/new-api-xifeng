@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/QuantumNous/new-api/common"
+	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 )
 
@@ -23,10 +24,28 @@ type UserRoutingPolicy struct {
 	Rules  string `gorm:"type:text;not null" json:"-"`
 }
 
+// UserAttribute is private admin metadata, never part of the self-service User DTO.
+type UserAttribute struct {
+	UserID    int    `gorm:"primaryKey;autoIncrement:false"`
+	Attribute string `gorm:"primaryKey;size:64"`
+}
+
+type AttributeRoutingPolicy struct {
+	Attribute string `gorm:"primaryKey;size:64"`
+	Rules     string `gorm:"type:text;not null"`
+}
+
+const EnterpriseAttribute = "enterprise"
+
+// Explicit order keeps precedence deterministic when more attributes are added.
+var routingAttributes = []string{EnterpriseAttribute}
+
 var userRoutingCache = struct {
 	sync.RWMutex
 	policies map[int][]UserRoutingRule
-}{policies: make(map[int][]UserRoutingRule)}
+	members  map[UserAttribute]bool
+	shared   map[string][]UserRoutingRule
+}{policies: make(map[int][]UserRoutingRule), members: make(map[UserAttribute]bool), shared: make(map[string][]UserRoutingRule)}
 
 // Serializes refresh and saves so an older database read cannot replace a save.
 var userRoutingWriteMu sync.Mutex
@@ -48,30 +67,118 @@ func GetUserRoutingRules(userID int) ([]UserRoutingRule, error) {
 func CachedUserRoutingRules(userID int) []UserRoutingRule {
 	userRoutingCache.RLock()
 	defer userRoutingCache.RUnlock()
-	return append([]UserRoutingRule(nil), userRoutingCache.policies[userID]...)
+	rules := append([]UserRoutingRule(nil), userRoutingCache.policies[userID]...)
+	for _, attr := range routingAttributes {
+		if userRoutingCache.members[UserAttribute{UserID: userID, Attribute: attr}] {
+			rules = append(rules, userRoutingCache.shared[attr]...)
+		}
+	}
+	return rules
+}
+
+func CachedAdminAttributes(id int) []string {
+	userRoutingCache.RLock()
+	defer userRoutingCache.RUnlock()
+	var attrs []string
+	for _, attr := range routingAttributes {
+		if userRoutingCache.members[UserAttribute{UserID: id, Attribute: attr}] {
+			attrs = append(attrs, attr)
+		}
+	}
+	return attrs
+}
+
+func GetEnterpriseRoutingRules() ([]UserRoutingRule, error) {
+	var row AttributeRoutingPolicy
+	if err := DB.Where("attribute = ?", EnterpriseAttribute).Find(&row).Error; err != nil {
+		return nil, err
+	}
+	rules := []UserRoutingRule{}
+	if row.Attribute != "" {
+		if err := common.UnmarshalJsonStr(row.Rules, &rules); err != nil {
+			return nil, err
+		}
+	}
+	return rules, nil
 }
 
 func SaveUserRoutingRules(userID int, rules []UserRoutingRule) error {
+	return saveRouting([]int{userID}, "apply", rules, nil)
+}
+
+func BatchUserRouting(ids []int, action string, rules []UserRoutingRule, actorRole int) error {
+	return saveRouting(ids, action, rules, &actorRole)
+}
+
+func saveRouting(ids []int, action string, rules []UserRoutingRule, actorRole *int) error {
 	data, err := common.Marshal(rules)
 	if err != nil {
 		return err
 	}
 	userRoutingWriteMu.Lock()
 	defer userRoutingWriteMu.Unlock()
-	if len(rules) == 0 {
-		err = DB.Where("user_id = ?", userID).Delete(&UserRoutingPolicy{}).Error
-	} else {
-		err = DB.Clauses(clause.OnConflict{Columns: []clause.Column{{Name: "user_id"}}, DoUpdates: clause.AssignmentColumns([]string{"rules"})}).Create(&UserRoutingPolicy{UserID: userID, Rules: string(data)}).Error
-	}
+	err = DB.Transaction(func(tx *gorm.DB) error {
+		if actorRole != nil && len(ids) > 0 {
+			var users []User
+			q := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Select("id", "role").Where("id IN ?", ids).Order("id")
+			if *actorRole != common.RoleRootUser {
+				q = q.Where("role < ?", *actorRole)
+			}
+			if err := q.Find(&users).Error; err != nil {
+				return err
+			}
+			if len(users) != len(ids) {
+				return gorm.ErrRecordNotFound
+			}
+		}
+		switch action {
+		case "enterprise":
+			return tx.Clauses(clause.OnConflict{Columns: []clause.Column{{Name: "attribute"}}, DoUpdates: clause.AssignmentColumns([]string{"rules"})}).Create(&AttributeRoutingPolicy{Attribute: EnterpriseAttribute, Rules: string(data)}).Error
+		case "mark":
+			rows := make([]UserAttribute, 0, len(ids))
+			for _, id := range ids {
+				rows = append(rows, UserAttribute{UserID: id, Attribute: EnterpriseAttribute})
+			}
+			return tx.Clauses(clause.OnConflict{DoNothing: true}).Create(&rows).Error
+		case "unmark":
+			return tx.Where("attribute = ? AND user_id IN ?", EnterpriseAttribute, ids).Delete(&UserAttribute{}).Error
+		case "clear", "apply":
+			if len(rules) == 0 {
+				return tx.Where("user_id IN ?", ids).Delete(&UserRoutingPolicy{}).Error
+			}
+			rows := make([]UserRoutingPolicy, 0, len(ids))
+			for _, id := range ids {
+				rows = append(rows, UserRoutingPolicy{UserID: id, Rules: string(data)})
+			}
+			return tx.Clauses(clause.OnConflict{Columns: []clause.Column{{Name: "user_id"}}, DoUpdates: clause.AssignmentColumns([]string{"rules"})}).Create(&rows).Error
+		default:
+			return gorm.ErrInvalidData
+		}
+	})
 	if err != nil {
 		return err
 	}
 	userRoutingCache.Lock()
 	defer userRoutingCache.Unlock()
-	if len(rules) == 0 {
-		delete(userRoutingCache.policies, userID)
-	} else {
-		userRoutingCache.policies[userID] = append([]UserRoutingRule(nil), rules...)
+	copyRules := append([]UserRoutingRule(nil), rules...)
+	if action == "enterprise" {
+		userRoutingCache.shared[EnterpriseAttribute] = copyRules
+		return nil
+	}
+	for _, id := range ids {
+		key := UserAttribute{UserID: id, Attribute: EnterpriseAttribute}
+		switch action {
+		case "mark":
+			userRoutingCache.members[key] = true
+		case "unmark":
+			delete(userRoutingCache.members, key)
+		default:
+			if len(rules) == 0 {
+				delete(userRoutingCache.policies, id)
+			} else {
+				userRoutingCache.policies[id] = copyRules
+			}
+		}
 	}
 	return nil
 }
@@ -80,8 +187,30 @@ func RefreshUserRoutingPolicies() error {
 	userRoutingWriteMu.Lock()
 	defer userRoutingWriteMu.Unlock()
 	var policies []UserRoutingPolicy
-	if err := DB.Find(&policies).Error; err != nil {
+	var memberships []UserAttribute
+	var attributes []AttributeRoutingPolicy
+	if err := DB.Transaction(func(tx *gorm.DB) error {
+		if err := tx.Find(&policies).Error; err != nil {
+			return err
+		}
+		if err := tx.Find(&memberships).Error; err != nil {
+			return err
+		}
+		return tx.Find(&attributes).Error
+	}); err != nil {
 		return err
+	}
+	members := make(map[UserAttribute]bool, len(memberships))
+	for _, row := range memberships {
+		members[row] = true
+	}
+	shared := make(map[string][]UserRoutingRule, len(attributes))
+	for _, row := range attributes {
+		var rules []UserRoutingRule
+		if err := common.UnmarshalJsonStr(row.Rules, &rules); err != nil {
+			return err
+		}
+		shared[row.Attribute] = rules
 	}
 	updated := make(map[int][]UserRoutingRule, len(policies))
 	for _, policy := range policies {
@@ -93,6 +222,8 @@ func RefreshUserRoutingPolicies() error {
 	}
 	userRoutingCache.Lock()
 	userRoutingCache.policies = updated
+	userRoutingCache.members = members
+	userRoutingCache.shared = shared
 	userRoutingCache.Unlock()
 	return nil
 }

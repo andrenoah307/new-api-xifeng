@@ -37,6 +37,21 @@ export interface UserRoutingRule {
   enabled: boolean
 }
 
+export async function getEnterpriseRouting(): Promise<
+  ApiResponse<UserRoutingRule[]>
+> {
+  return (await api.get('/api/user/routing/enterprise')).data
+}
+
+export async function updateRoutingBatch(
+  payload:
+    | { action: 'enterprise'; rules: UserRoutingRule[] }
+    | { action: 'apply'; user_ids: number[]; rules: UserRoutingRule[] }
+    | { action: 'mark' | 'unmark' | 'clear'; user_ids: number[] }
+): Promise<ApiResponse<null>> {
+  return (await api.put('/api/user/routing/batch', payload)).data
+}
+
 export async function getUserRouting(
   id: number
 ): Promise<ApiResponse<UserRoutingRule[]>> {
