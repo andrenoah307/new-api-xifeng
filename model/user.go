@@ -366,6 +366,10 @@ func GetAllUsers(pageInfo *common.PageInfo) (users []*User, total int64, err err
 }
 
 func SearchUsers(keyword string, group string, role *int, status *int, startIdx int, num int) ([]*User, int64, error) {
+	return SearchUsersByEnterprise(keyword, group, role, status, nil, startIdx, num)
+}
+
+func SearchUsersByEnterprise(keyword, group string, role, status *int, enterprise *bool, startIdx, num int) ([]*User, int64, error) {
 	users := make([]*User, 0)
 	var total int64
 	var err error
@@ -400,7 +404,15 @@ func SearchUsers(keyword string, group string, role *int, status *int, startIdx 
 		query = query.Where("("+likeCondition+")", likeArgs...)
 	}
 	if group != "" {
-		query = query.Where(commonGroupCol+" = ?", group)
+		query = query.Where(map[string]any{"group": group})
+	}
+	if enterprise != nil {
+		members := tx.Model(&UserAttribute{}).Select("user_id").Where("attribute = ?", EnterpriseAttribute)
+		if *enterprise {
+			query = query.Where("id IN (?)", members)
+		} else {
+			query = query.Where("id NOT IN (?)", members)
+		}
 	}
 	if role != nil {
 		query = query.Where("role = ?", *role)

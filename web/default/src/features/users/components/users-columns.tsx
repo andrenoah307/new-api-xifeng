@@ -33,10 +33,12 @@ import {
 } from '@/components/ui/tooltip'
 import { formatQuota, formatTimestamp } from '@/lib/format'
 import { cn } from '@/lib/utils'
+import { useAuthStore } from '@/stores/auth-store'
 
 import {
   USER_STATUS,
   USER_STATUSES,
+  USER_ROLE,
   USER_ROLES,
   isUserDeleted,
 } from '../constants'
@@ -51,6 +53,7 @@ function getQuotaProgressColor(percentage: number): string {
 
 export function useUsersColumns(): ColumnDef<User>[] {
   const { t } = useTranslation()
+  const root = useAuthStore((state) => state.auth.user?.role === USER_ROLE.ROOT)
   return [
     {
       id: 'select',
@@ -103,11 +106,12 @@ export function useUsersColumns(): ColumnDef<User>[] {
               <LongText className='max-w-[140px] font-medium'>
                 {username}
               </LongText>
-              {row.original.admin_attributes?.includes('enterprise') && (
-                <StatusBadge variant='success' copyable={false}>
-                  {t('Enterprise user')}
-                </StatusBadge>
-              )}
+              {root &&
+                row.original.admin_attributes?.includes('enterprise') && (
+                  <StatusBadge variant='success' copyable={false}>
+                    {t('Enterprise user')}
+                  </StatusBadge>
+                )}
               {remark && (
                 <Tooltip>
                   <TooltipTrigger

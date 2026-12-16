@@ -30,9 +30,11 @@ import {
 } from '@/components/data-table'
 import { useMediaQuery } from '@/hooks'
 import { useTableUrlState } from '@/hooks/use-table-url-state'
+import { useAuthStore } from '@/stores/auth-store'
 
 import { getGroups, getUsers, searchUsers } from '../api'
 import {
+  USER_ROLE,
   USER_STATUS,
   getUserStatusOptions,
   getUserRoleOptions,
@@ -51,6 +53,7 @@ function isDisabledUserRow(user: User) {
 
 export function UsersTable() {
   const { t } = useTranslation()
+  const root = useAuthStore((state) => state.auth.user?.role === USER_ROLE.ROOT)
   const columns = useUsersColumns()
   const { refreshTrigger } = useUsers()
   const isMobile = useMediaQuery('(max-width: 640px)')
@@ -72,6 +75,8 @@ export function UsersTable() {
       { columnId: 'status', searchKey: 'status', type: 'array' },
       { columnId: 'role', searchKey: 'role', type: 'array' },
       { columnId: 'group', searchKey: 'group', type: 'array' },
+      // The enterprise badge lives in the username column; keyword search is global.
+      { columnId: 'username', searchKey: 'enterprise', type: 'array' },
     ],
   })
   const statusFilter =
@@ -86,6 +91,14 @@ export function UsersTable() {
     (columnFilters.find((filter) => filter.id === 'group')?.value as
       | string[]
       | undefined) ?? []
+
+  const enterprise = root
+    ? (
+        columnFilters.find((filter) => filter.id === 'username')?.value as
+          | string[]
+          | undefined
+      )?.[0]
+    : undefined
 
   const { data: groupsData } = useQuery({
     queryKey: ['groups'],
@@ -105,6 +118,8 @@ export function UsersTable() {
   const { data, isLoading, isFetching } = useQuery({
     queryKey: [
       'users',
+      root,
+      enterprise,
       pagination.pageIndex + 1,
       pagination.pageSize,
       globalFilter,
@@ -116,6 +131,7 @@ export function UsersTable() {
     queryFn: async () => {
       const hasFilter = globalFilter?.trim()
       const hasColumnFilter =
+        !!enterprise ||
         statusFilter.length > 0 ||
         roleFilter.length > 0 ||
         groupFilter.length > 0
@@ -129,6 +145,7 @@ export function UsersTable() {
           ? await searchUsers({
               ...params,
               keyword: globalFilter,
+              enterprise,
               status: statusFilter[0] ?? '',
               role: roleFilter[0] ?? '',
               group: groupFilter[0] ?? '',
@@ -147,7 +164,8 @@ export function UsersTable() {
         total: result.data?.total || 0,
       }
     },
-    placeholderData: (previousData) => previousData,
+    placeholderData: (previousData, previousQuery) =>
+      previousQuery?.queryKey[1] === root ? previousData : undefined,
   })
 
   const users = data?.items || []
@@ -217,6 +235,19 @@ export function UsersTable() {
             options: groupOptions,
             singleSelect: true,
           },
+          ...(root
+            ? [
+                {
+                  columnId: 'username',
+                  title: t('Enterprise user'),
+                  options: [
+                    { label: t('Yes'), value: 'true' },
+                    { label: t('No'), value: 'false' },
+                  ],
+                  singleSelect: true,
+                },
+              ]
+            : []),
         ],
       }}
       getRowClassName={(row, { isMobile }) => {

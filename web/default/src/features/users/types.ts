@@ -100,6 +100,7 @@ export interface SearchUsersParams {
   group?: string
   role?: string
   status?: string
+  enterprise?: string
   p?: number
   page_size?: number
 }

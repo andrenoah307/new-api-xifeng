@@ -100,6 +100,7 @@ export async function searchUsers(
     group = '',
     role = '',
     status = '',
+    enterprise,
     p = 1,
     page_size = 10,
   } = params
@@ -107,6 +108,7 @@ export async function searchUsers(
   queryParams.set('keyword', keyword)
   queryParams.set('group', group)
   if (role) queryParams.set('role', role)
+  if (enterprise) queryParams.set('enterprise', enterprise)
   if (status) queryParams.set('status', status)
   queryParams.set('p', String(p))
   queryParams.set('page_size', String(page_size))
