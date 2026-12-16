@@ -35,6 +35,45 @@ type ModelRequest struct {
 	Group string `json:"group,omitempty"`
 }
 
+func allowSourceGroup(c *gin.Context, tokenGroup, modelName string) bool {
+	if rs := operation_setting.GetRegionRestrictionSetting(); rs.Enabled && rs.BlockRelay {
+		cc := requestip.GetClientCountry(c)
+		if cc != "" {
+			if tokenGroup != "" && tokenGroup != "auto" && operation_setting.IsGroupBlockedForCountry(cc, tokenGroup) {
+				blockMsg := rs.BlockMessage
+				if blockMsg == "" {
+					blockMsg = common.TranslateMessage(c, i18n.MsgDistributorGroupRegionBlocked)
+				}
+				logger.LogWarn(c, fmt.Sprintf("region restriction blocked group: token_group=%s country=%s", tokenGroup, cc))
+				abortWithOpenAiMessage(c, http.StatusForbidden, blockMsg)
+				return false
+			}
+			if operation_setting.IsModelBlockedForCountry(cc, modelName) {
+				blockMsg := rs.BlockMessage
+				if blockMsg == "" {
+					blockMsg = "Model '" + modelName + "' is not available in your region"
+				}
+				abortWithOpenAiMessage(c, http.StatusForbidden, blockMsg)
+				return false
+			}
+		}
+	}
+
+	if gmbs := operation_setting.GetGroupModelBlacklistSetting(); gmbs.Enabled && gmbs.BlockRelay {
+		if tokenGroup != "" && tokenGroup != "auto" {
+			if operation_setting.IsModelBlockedForGroup(tokenGroup, modelName) {
+				blockMsg := gmbs.BlockMessage
+				if blockMsg == "" {
+					blockMsg = "Model '" + modelName + "' is not available for your group"
+				}
+				abortWithOpenAiMessage(c, http.StatusForbidden, blockMsg)
+				return false
+			}
+		}
+	}
+	return true
+}
+
 func Distribute() func(c *gin.Context) {
 	return func(c *gin.Context) {
 		var channel *model.Channel
@@ -90,51 +129,8 @@ func Distribute() func(c *gin.Context) {
 				}
 			}
 
-			if rs := operation_setting.GetRegionRestrictionSetting(); rs.Enabled && rs.BlockRelay {
-				cc := requestip.GetClientCountry(c)
-				if cc != "" {
-					tokenGroup := c.GetString("group")
-					if tokenGroup != "" && tokenGroup != "auto" && operation_setting.IsGroupBlockedForCountry(cc, tokenGroup) {
-						blockMsg := rs.BlockMessage
-						if blockMsg == "" {
-							blockMsg = common.TranslateMessage(c, i18n.MsgDistributorGroupRegionBlocked)
-						}
-						logger.LogWarn(c, fmt.Sprintf("region restriction blocked group: token_group=%s country=%s", tokenGroup, cc))
-						abortWithOpenAiMessage(c, http.StatusForbidden, blockMsg)
-						return
-					}
-					if operation_setting.IsModelBlockedForCountry(cc, modelRequest.Model) {
-						blockMsg := rs.BlockMessage
-						if blockMsg == "" {
-							blockMsg = "Model '" + modelRequest.Model + "' is not available in your region"
-						}
-						abortWithOpenAiMessage(c, http.StatusForbidden, blockMsg)
-						return
-					}
-				}
-			}
-
-			if gmbs := operation_setting.GetGroupModelBlacklistSetting(); gmbs.Enabled && gmbs.BlockRelay {
-				tokenGroup := c.GetString("group")
-				if tokenGroup != "" && tokenGroup != "auto" {
-					if operation_setting.IsModelBlockedForGroup(tokenGroup, modelRequest.Model) {
-						blockMsg := gmbs.BlockMessage
-						if blockMsg == "" {
-							blockMsg = "Model '" + modelRequest.Model + "' is not available for your group"
-						}
-						abortWithOpenAiMessage(c, http.StatusForbidden, blockMsg)
-						return
-					}
-				}
-			}
-
+			usingGroup := common.GetContextKeyString(c, constant.ContextKeyUsingGroup)
 			if shouldSelectChannel {
-				if modelRequest.Model == "" {
-					abortWithOpenAiMessage(c, http.StatusBadRequest, i18n.T(c, i18n.MsgDistributorModelNameRequired))
-					return
-				}
-				var selectGroup string
-				usingGroup := common.GetContextKeyString(c, constant.ContextKeyUsingGroup)
 				// check path is /pg/chat/completions
 				if strings.HasPrefix(c.Request.URL.Path, "/pg/chat/completions") {
 					playgroundRequest := &dto.PlayGroundRequest{}
@@ -152,7 +148,18 @@ func Distribute() func(c *gin.Context) {
 						common.SetContextKey(c, constant.ContextKeyUsingGroup, usingGroup)
 					}
 				}
-				if !enforceModelNameRPM(c, modelRequest.Model, usingGroup, c.Request.URL.Path) {
+			}
+			if !allowSourceGroup(c, usingGroup, modelRequest.Model) {
+				return
+			}
+
+			if shouldSelectChannel {
+				if modelRequest.Model == "" {
+					abortWithOpenAiMessage(c, http.StatusBadRequest, i18n.T(c, i18n.MsgDistributorModelNameRequired))
+					return
+				}
+				var selectGroup string
+				if usingGroup != "auto" && !enforceModelNameRPM(c, modelRequest.Model, usingGroup, c.Request.URL.Path) {
 					return
 				}
 
@@ -173,14 +180,29 @@ func Distribute() func(c *gin.Context) {
 						channelSupportsRequestPath(preferred, c.Request.URL.Path, modelRequest.Model) {
 						unavailableReason = "group_model_or_user_policy"
 						preferredGroup := ""
+						preferredIndex := 0
 						// The affinity cache key carries no user group, so a cached target may
 						// have been left by a user whose group this channel excludes.
 						userGroup := common.GetContextKeyString(c, constant.ContextKeyUserGroup)
 						if usingGroup == "auto" {
 							autoGroups := service.GetUserAutoGroup(userGroup)
-							for _, g := range autoGroups {
-								if model.IsChannelAvailableForUserGroup(service.UserRoutingTargetGroup(c, g, modelRequest.Model), modelRequest.Model, preferred.Id, userGroup) {
+							for i, g := range autoGroups {
+								target := service.UserRoutingTargetGroup(c, g, modelRequest.Model)
+								if target != g {
+									source, lookupErr := model.GetSatisfiedChannelCandidates(g, modelRequest.Model, 0, c.Request.URL.Path, userGroup)
+									if lookupErr != nil {
+										break
+									}
+									if len(source) == 0 {
+										continue
+									}
+								}
+								if model.IsChannelAvailableForUserGroup(target, modelRequest.Model, preferred.Id, userGroup) {
 									preferredGroup = g
+									preferredIndex = i
+									break
+								}
+								if target != g {
 									break
 								}
 							}
@@ -197,6 +219,7 @@ func Distribute() func(c *gin.Context) {
 								affinityUsable = true
 								if usingGroup == "auto" {
 									common.SetContextKey(c, constant.ContextKeyAutoGroup, preferredGroup)
+									common.SetContextKey(c, constant.ContextKeyAutoGroupIndex, preferredIndex)
 								}
 								service.MarkChannelAffinityUsed(c, preferredGroup, preferred.Id)
 								service.ObserveRoutingEvent(c, service.RoutingEvent{Kind: "affinity_selection", Channel: preferred.Id, Reason: "accepted"})
@@ -233,9 +256,6 @@ func Distribute() func(c *gin.Context) {
 						if usingGroup == "auto" {
 							groups = service.GetUserAutoGroup(common.GetContextKeyString(c, constant.ContextKeyUserGroup))
 						}
-						for i, group := range groups {
-							groups[i] = service.UserRoutingTargetGroup(c, group, modelRequest.Model)
-						}
 						configured, lookupErr := model.IsModelConfiguredForGroups(groups, modelRequest.Model)
 						if lookupErr != nil {
 							logger.LogError(c, fmt.Sprintf("distributor model lookup failed: %v", lookupErr))
@@ -248,6 +268,13 @@ func Distribute() func(c *gin.Context) {
 						return
 					}
 				}
+				if usingGroup == "auto" {
+					if !allowSourceGroup(c, selectGroup, modelRequest.Model) || !enforceModelNameRPM(c, modelRequest.Model, selectGroup, c.Request.URL.Path) {
+						return
+					}
+					common.SetContextKey(c, constant.ContextKeyUsingGroup, selectGroup)
+				}
+
 			}
 		}
 		common.SetContextKey(c, constant.ContextKeyRequestStartTime, time.Now())

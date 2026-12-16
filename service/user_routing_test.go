@@ -135,3 +135,41 @@ func TestUserRoutingMatching(t *testing.T) {
 		assert.Equal(t, tc.want, UserRoutingTargetGroup(c, tc.group, tc.model))
 	}
 }
+
+func TestUserRoutingAutoRequiresEligibleSource(t *testing.T) {
+	prepareSatisfiedChannelTest(t, false)
+	original, err := common.Marshal(setting.GetAutoGroups())
+	require.NoError(t, err)
+	usable := setting.UserUsableGroups2JSONString()
+	t.Cleanup(func() {
+		require.NoError(t, setting.UpdateAutoGroupsByJsonString(string(original)))
+		require.NoError(t, setting.UpdateUserUsableGroupsByJSONString(usable))
+	})
+	require.NoError(t, setting.UpdateUserUsableGroupsByJSONString(`{"default":"Default","vip":"VIP"}`))
+	require.NoError(t, setting.UpdateAutoGroupsByJsonString(`["default","vip"]`))
+	insertSatisfiedChannel(t, 9310, "vip", "vip", "model-a", 1, nil)
+	insertSatisfiedChannel(t, 9311, "pool", "pool", "model-a", 1, nil)
+	for _, tc := range []struct {
+		target    string
+		available bool
+	}{{"pool", true}, {"empty", false}} {
+		c := newSatisfiedChannelContext()
+		c.Set("group", "auto")
+		c.Set("user_group", "default")
+		c.Set(userRoutingSnapshotKey, []model.UserRoutingRule{{SourceGroup: "default", TargetGroup: tc.target, Enabled: true}})
+		if !tc.available {
+			insertSatisfiedChannel(t, 9312, "original", "default", "model-a", 1, nil)
+		}
+		ch, group, err := CacheGetRandomSatisfiedChannel(&RetryParam{Ctx: c, TokenGroup: "auto", ModelName: "model-a"})
+		require.NoError(t, err)
+		if tc.available {
+			require.NotNil(t, ch)
+			assert.Equal(t, 9310, ch.Id)
+			assert.Equal(t, "vip", group)
+			assert.Equal(t, "vip", RequestAccountingGroup(c))
+		} else {
+			assert.Nil(t, ch, "a missing target must not silently switch billing tiers")
+			assert.Equal(t, "default", RequestAccountingGroup(c))
+		}
+	}
+}

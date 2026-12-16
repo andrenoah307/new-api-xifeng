@@ -10,8 +10,10 @@ import (
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/constant"
 	"github.com/QuantumNous/new-api/dto"
+	"github.com/QuantumNous/new-api/middleware"
 	"github.com/QuantumNous/new-api/model"
 	"github.com/QuantumNous/new-api/service"
+	"github.com/QuantumNous/new-api/setting"
 	"github.com/QuantumNous/new-api/setting/ratio_setting"
 
 	"github.com/gin-gonic/gin"
@@ -122,7 +124,7 @@ func TestRelayAlphaSearch_RequiresModel(t *testing.T) {
 	assert.Contains(t, recorder.Body.String(), "model is required")
 }
 
-func TestRelayAlphaSearch_ChargesSuccessfulCallOnce(t *testing.T) {
+func setupAlphaBilling(t *testing.T) *gorm.DB {
 	gin.SetMode(gin.TestMode)
 	service.InitHttpClient()
 	originalDB := model.DB
@@ -157,6 +159,10 @@ func TestRelayAlphaSearch_ChargesSuccessfulCallOnce(t *testing.T) {
 		}
 	})
 
+	return database
+}
+func TestRelayAlphaSearch_ChargesSuccessfulCallOnce(t *testing.T) {
+	database := setupAlphaBilling(t)
 	user := model.User{Id: 1, Username: "alpha-user", Quota: 20_000, Group: "default"}
 	token := model.Token{Id: 1, UserId: user.Id, Key: "downstream-key", RemainQuota: 20_000}
 	channel := model.Channel{Id: 1, Name: "alpha-channel", Type: constant.ChannelTypeOpenAI}
@@ -219,4 +225,73 @@ func TestRelayAlphaSearch_ChargesSuccessfulCallOnce(t *testing.T) {
 	var other map[string]interface{}
 	require.NoError(t, common.UnmarshalJsonStr(consumeLog.Other, &other))
 	assert.Equal(t, float64(1), other["alpha_search"])
+}
+
+func TestEnterpriseRoutingTokenLedger(t *testing.T) {
+	db := setupAlphaBilling(t)
+	require.NoError(t, db.AutoMigrate(&model.UserSubscription{}, &model.UserRoutingPolicy{}, &model.UserAttribute{}, &model.AttributeRoutingPolicy{}, &model.Ability{}))
+	oldRatios, oldGroups, oldMemory := ratio_setting.GroupRatio2JSONString(), setting.UserUsableGroups2JSONString(), common.MemoryCacheEnabled
+	common.MemoryCacheEnabled = false
+	t.Cleanup(func() {
+		common.MemoryCacheEnabled = oldMemory
+		require.NoError(t, ratio_setting.UpdateGroupRatioByJSONString(oldRatios))
+		require.NoError(t, setting.UpdateUserUsableGroupsByJSONString(oldGroups))
+		require.NoError(t, model.SaveUserRoutingRules(881, nil))
+		require.NoError(t, model.SetEnterpriseAttribute([]int{881}, false))
+		require.NoError(t, model.BatchUserRouting(nil, "enterprise", nil, common.RoleRootUser))
+	})
+	require.NoError(t, ratio_setting.UpdateGroupRatioByJSONString(`{"default":1,"source":2,"privatepool":50,"personalpool":100}`))
+	require.NoError(t, setting.UpdateUserUsableGroupsByJSONString(`{"default":"Default","source":"Source"}`))
+	require.NoError(t, db.Create(&model.User{Id: 881, Username: "test-ledger", Status: common.UserStatusEnabled, Quota: 100000, Group: "default"}).Error)
+	token := model.Token{Id: 882, UserId: 881, Name: "invoice-token", Key: "testledgerkey", Status: common.TokenStatusEnabled, RemainQuota: 100000, Group: "source"}
+	require.NoError(t, db.Create(&token).Error)
+	const requested = "gpt-5-codex"
+	for i, pool := range []string{"source", "privatepool", "personalpool"} {
+		upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
+			w.Write([]byte(`{"output":"ok"}`))
+		}))
+		t.Cleanup(upstream.Close)
+		require.NoError(t, db.Create(&model.Channel{Id: 890 + i, Type: constant.ChannelTypeOpenAI, Key: "test", BaseURL: &upstream.URL, Status: common.ChannelStatusEnabled, Group: pool, Models: requested, Name: pool}).Error)
+		require.NoError(t, db.Create(&model.Ability{ChannelId: 890 + i, Group: pool, Model: requested, Enabled: true}).Error)
+	}
+	require.NoError(t, model.BatchUserRouting(nil, "enterprise", []model.UserRoutingRule{{SourceGroup: "source", Model: requested, TargetGroup: "privatepool", Enabled: true}}, common.RoleRootUser))
+	r := gin.New()
+	r.POST("/v1/alpha/search", middleware.TokenAuth(), middleware.Distribute(), RelayAlphaSearch)
+	for i, want := range []int{890, 891, 892, 891, 890} {
+		switch i {
+		case 1:
+			require.NoError(t, model.SetEnterpriseAttribute([]int{881}, true))
+		case 2:
+			require.NoError(t, model.SaveUserRoutingRules(881, []model.UserRoutingRule{{Model: requested, TargetGroup: "personalpool", Enabled: true}}))
+		case 3:
+			require.NoError(t, model.SaveUserRoutingRules(881, nil))
+		case 4:
+			require.NoError(t, model.SetEnterpriseAttribute([]int{881}, false))
+		}
+		req := httptest.NewRequest(http.MethodPost, "/v1/alpha/search", strings.NewReader(`{"id":"search_test","model":"gpt-5-codex","input":"test"}`))
+		req.Header.Set("Content-Type", gin.MIMEJSON)
+		req.Header.Set("Authorization", "Bearer sk-"+token.Key)
+		rec := httptest.NewRecorder()
+		r.ServeHTTP(rec, req)
+		require.Equal(t, 200, rec.Code, rec.Body.String())
+		require.JSONEq(t, `{"output":"ok"}`, rec.Body.String())
+		var row model.Log
+		require.NoError(t, db.Last(&row).Error)
+		require.Equal(t, want, row.ChannelId)
+		assert.Equal(t, token.Id, row.TokenId)
+		assert.Equal(t, token.Name, row.TokenName)
+		assert.Equal(t, "source", row.Group)
+		assert.Equal(t, 10000, row.Quota)
+		var u model.User
+		var key model.Token
+		require.NoError(t, db.First(&u, 881).Error)
+		require.NoError(t, db.First(&key, 882).Error)
+		assert.Equal(t, 100000-(i+1)*10000, u.Quota)
+		assert.Equal(t, u.Quota, key.RemainQuota)
+		view, err := common.Marshal(model.PublicLogs([]*model.Log{&row}))
+		require.NoError(t, err)
+		assert.NotContains(t, string(view), "pool")
+		assert.NotContains(t, string(view), "user_routing")
+	}
 }

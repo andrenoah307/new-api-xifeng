@@ -273,35 +273,33 @@ func RecalculateTaskQuotaByTokens(ctx context.Context, task *model.Task, totalTo
 		return
 	}
 
-	modelName := taskModelName(task)
-
-	// 获取模型价格和倍率
-	modelRatio, hasRatioSetting, _ := ratio_setting.GetModelRatio(modelName)
-	// 只有配置了倍率(非固定价格)时才按 token 重新计费
-	if !hasRatioSetting || modelRatio <= 0 {
-		return
-	}
-
-	// 获取用户和组的倍率信息
-	group := task.Group
-	if group == "" {
+	// A submission snapshot includes the token group's effective user discount.
+	// A zero multiplier or fixed price must never turn into a paid token rate.
+	var modelRatio, finalGroupRatio float64
+	if bc := task.PrivateData.BillingContext; bc != nil {
+		if bc.PerCallBilling || bc.ModelRatio <= 0 || bc.GroupRatio <= 0 {
+			return
+		}
+		modelRatio, finalGroupRatio = bc.ModelRatio, bc.GroupRatio
+	} else {
+		// Legacy tasks predate pricing snapshots. The token group is not the account group.
+		var configured bool
+		modelRatio, configured, _ = ratio_setting.GetModelRatio(taskModelName(task))
+		if !configured || modelRatio <= 0 {
+			return
+		}
 		user, err := model.GetUserById(task.UserId, false)
-		if err == nil {
+		if err != nil {
+			return
+		}
+		group := task.Group
+		if group == "" {
 			group = user.Group
 		}
-	}
-	if group == "" {
-		return
-	}
-
-	groupRatio := ratio_setting.GetGroupRatio(group)
-	userGroupRatio, hasUserGroupRatio := ratio_setting.GetGroupGroupRatio(group, group)
-
-	var finalGroupRatio float64
-	if hasUserGroupRatio {
-		finalGroupRatio = userGroupRatio
-	} else {
-		finalGroupRatio = groupRatio
+		if group == "" {
+			return
+		}
+		finalGroupRatio = GetUserGroupRatio(user.Group, group)
 	}
 
 	// 计算 OtherRatios 乘积（视频折扣、时长等）

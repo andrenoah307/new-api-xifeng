@@ -103,13 +103,18 @@ func RedactPublicErrorMessage(message string, status int, requestID string) (str
 // JSON is decoded only at output boundaries. RawMessage keeps unrelated usage,
 // sequence numbers and successful content unchanged, including large integers.
 func RedactPublicErrorJSON(data []byte, status int, requestID string) ([]byte, bool) {
+	return ProjectPublicErrorJSON(data, status, requestID, false)
+}
+
+// ProjectPublicErrorJSON can suppress all upstream diagnostics on private routes.
+func ProjectPublicErrorJSON(data []byte, status int, requestID string, private bool) ([]byte, bool) {
 	var root map[string]json.RawMessage
 	if Unmarshal(data, &root) != nil || root == nil {
 		return data, false
 	}
 	changed := false
 	if raw := root["response"]; len(raw) > 0 {
-		if replacement, ok := RedactPublicErrorJSON(raw, status, requestID); ok {
+		if replacement, ok := ProjectPublicErrorJSON(raw, status, requestID, private); ok {
 			root["response"] = replacement
 			for key, value := range root {
 				if key == "response" {
@@ -127,7 +132,7 @@ func RedactPublicErrorJSON(data []byte, status int, requestID string) ([]byte, b
 	_ = Unmarshal(root["type"], &eventType)
 	raw, hasError := root["error"]
 	if hasError && string(raw) != "null" {
-		if errorJSONSensitive(data) {
+		if private || errorJSONSensitive(data) {
 			root["error"] = publicErrorObject(raw, status, requestID)
 			// Keep protocol fields only; arbitrary sibling diagnostics can repeat secrets.
 			for key, value := range root {
@@ -143,7 +148,7 @@ func RedactPublicErrorJSON(data []byte, status int, requestID string) ([]byte, b
 			}
 			changed = true
 		}
-	} else if eventType == "error" && errorJSONSensitive(data) {
+	} else if eventType == "error" && (private || errorJSONSensitive(data)) {
 		clean := publicErrorObject(data, status, requestID)
 		var fields map[string]json.RawMessage
 		_ = Unmarshal(clean, &fields)

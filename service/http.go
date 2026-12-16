@@ -13,6 +13,18 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
+// Private pools can identify themselves in arbitrary extension headers.
+func ShouldCopyRelayHeader(c *gin.Context, key string) bool {
+	if RequestUserRoute(c) == nil {
+		return ShouldCopyUpstreamHeader(key)
+	}
+	switch strings.ToLower(key) {
+	case "content-type", "content-encoding", "content-range", "accept-ranges", "retry-after", "x-reasoning-included", "x-codex-turn-state":
+		return true
+	}
+	return false
+}
+
 func CloseResponseBodyGracefully(httpResponse *http.Response) {
 	if httpResponse == nil || httpResponse.Body == nil {
 		return
@@ -56,7 +68,7 @@ func IOCopyBytesGracefully(c *gin.Context, src *http.Response, data []byte) {
 	redacted := false
 	if src != nil {
 		original := data
-		data, redacted = common.RedactPublicErrorJSON(data, src.StatusCode, c.GetString(common.RequestIdKey))
+		data, redacted = PublicRelayData(c, data, src.StatusCode)
 		var parsed interface{}
 		if !redacted && src.StatusCode >= 400 {
 			if common.Unmarshal(data, &parsed) == nil {
@@ -88,7 +100,7 @@ func IOCopyBytesGracefully(c *gin.Context, src *http.Response, data []byte) {
 			if redacted && (common.IsUpstreamRequestIdHeader(k) || strings.EqualFold(k, "Content-Encoding") || strings.EqualFold(k, "ETag") || strings.EqualFold(k, "Content-MD5")) {
 				continue
 			}
-			if !ShouldCopyUpstreamHeader(k) {
+			if !ShouldCopyRelayHeader(c, k) {
 				continue
 			}
 			if len(v) > 0 {
