@@ -125,9 +125,9 @@ export function UserRoutingDialog(props: RoutingProps) {
   }
   const save = async () => {
     if (
-      mode !== 'personal' &&
+      props.mode === 'batch' &&
       !window.confirm(
-        `${mode === 'batch' ? actions[action] : title} · ${props.mode === 'batch' ? props.targets.length : t('Enterprise user')}\n${t('Are you sure?')}`
+        `${actions[action]} · ${props.targets.length}\n${t('Are you sure?')}`
       )
     ) {
       return
