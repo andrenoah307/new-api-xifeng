@@ -417,3 +417,30 @@ func TestLogQueueStartupAcceptsLogsWithOfflineClickHouse(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, q.redis.Del(context.Background(), keys...).Err())
 }
+
+func TestConsumeQueueFullPreservesOriginalEventWithoutRebilling(t *testing.T) {
+	f := newRefundFinanceFixture(t)
+	require.NoError(t, DB.AutoMigrate(&ConsumeRecovery{}))
+	old, oldType := activeLogWriteQueue, common.LogDatabaseType()
+	t.Cleanup(func() { activeLogWriteQueue = old; common.SetLogDatabaseType(oldType) })
+	t.Setenv("LOG_QUEUE_ENABLED", "true")
+	common.SetLogDatabaseType(common.DatabaseTypeClickHouse)
+	q, _ := setupLogWriteQueueTest(t)
+	q.maxRows = 1
+	activeLogWriteQueue = q
+	first := &Log{Type: LogTypeConsume, UserId: f.user.Id, Quota: 23}
+	require.NoError(t, createLog(first))
+	row := &Log{Type: LogTypeConsume, UserId: f.user.Id, Quota: 41, RequestId: "original"}
+	require.ErrorIs(t, createLog(row), errLogQueueFull)
+	var saved []ConsumeRecovery
+	require.NoError(t, DB.Find(&saved).Error)
+	require.Len(t, saved, 1)
+	var event queuedLog
+	require.NoError(t, common.Unmarshal(saved[0].Payload, &event))
+	require.Equal(t, row.EventID, event.EventID)
+	require.Equal(t, "original", event.RequestId)
+	require.Equal(t, 41, event.Quota)
+	var owner User
+	require.NoError(t, DB.First(&owner, f.user.Id).Error)
+	require.Equal(t, f.user.Quota, owner.Quota)
+}

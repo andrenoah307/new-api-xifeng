@@ -596,6 +596,7 @@ func AdjustTokenQuota(id int, key string, delta int, attributedPeriodStart int64
 // selects the legacy batch path only after confirming that the token has no
 // active period policy.
 func adjustTokenQuota(id int, delta int, attributedPeriodStart int64, hint *TokenPeriodAdjustmentHint) error {
+	defer tokenBudget.wait(id)()
 	var state *TokenPeriodState
 	if hint == nil || !hint.KnownDisabled {
 		var err error

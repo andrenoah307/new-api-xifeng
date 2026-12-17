@@ -1,10 +1,12 @@
 package model
 
 import (
+	"context"
 	"errors"
 	"github.com/QuantumNous/new-api/common"
 	"github.com/google/uuid"
 	"gorm.io/gorm"
+	"time"
 )
 
 var ErrRefundConsumptionFrozen = errors.New("consumption is suspended while a refund is pending")
@@ -21,8 +23,21 @@ type RefundLiability struct {
 }
 
 func BeginRefundLiability(userID int, requestID string) (*common.RefundLiability, error) {
+	return BeginRefundLiabilityContext(context.Background(), userID, requestID)
+}
+
+var ErrRegistrationBusy = errors.New("registration busy")
+
+func BeginRefundLiabilityContext(parent context.Context, userID int, requestID string) (*common.RefundLiability, error) {
+	release := registrationBudget.Try(userID)
+	if release == nil {
+		return nil, ErrRegistrationBusy
+	}
+	defer release()
+	ctx, cancel := context.WithTimeout(parent, 3*time.Second)
+	defer cancel()
 	record := RefundLiability{ID: uuid.NewString(), UserID: userID, RequestID: requestID, NodeName: common.NodeName, CreatedAt: common.GetTimestamp(), TaskDone: true}
-	err := DB.Transaction(func(tx *gorm.DB) error {
+	err := DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		var owner User
 		if err := lockForUpdate(tx).Select("id").First(&owner, userID).Error; err != nil {
 			return err

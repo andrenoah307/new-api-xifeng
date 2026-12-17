@@ -120,12 +120,18 @@ func createLog(log *Log) error {
 			log.EventID = uuid.NewString()
 		}
 		if logWriteQueueEnabled() {
+			var err error
 			if activeLogWriteQueue == nil {
-				return errors.New("log write queue is not initialized")
+				err = errors.New("log write queue is not initialized")
+			} else {
+				ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+				err = activeLogWriteQueue.enqueue(ctx, log)
+				cancel()
 			}
-			ctx, cancel := context.WithTimeout(context.Background(), time.Second)
-			defer cancel()
-			return activeLogWriteQueue.enqueue(ctx, log)
+			if err != nil && log.Type == LogTypeConsume {
+				return preserveConsumeEvent(log, err)
+			}
+			return err
 		}
 		// The event key is ClickHouse-only; relational schemas are unchanged.
 		row := struct {

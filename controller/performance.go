@@ -14,11 +14,13 @@ import (
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/logger"
 	"github.com/QuantumNous/new-api/middleware"
+	"github.com/QuantumNous/new-api/model"
 	"github.com/gin-gonic/gin"
 )
 
 // PerformanceStats 性能统计信息
 type PerformanceStats struct {
+	MainDB model.DBPressure `json:"main_db"`
 	// Relay admission state and rejection counters
 	RelayAdmission middleware.RelayAdmissionStats `json:"relay_admission"`
 	// System performance gate rejection counters
@@ -128,6 +130,7 @@ func GetPerformanceStats(c *gin.Context) {
 	diskSpaceInfo = common.GetDiskSpaceInfo()
 
 	stats := PerformanceStats{
+		MainDB:         model.MainDBPressure(),
 		RelayAdmission: statsSnapshot.RelayAdmission,
 		SystemGate:     statsSnapshot.SystemGate,
 		CgroupMemory:   statsSnapshot.CgroupMemory,
