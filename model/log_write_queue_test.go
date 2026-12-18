@@ -431,7 +431,15 @@ func TestConsumeQueueFullPreservesOriginalEventWithoutRebilling(t *testing.T) {
 	first := &Log{Type: LogTypeConsume, UserId: f.user.Id, Quota: 23}
 	require.NoError(t, createLog(first))
 	row := &Log{Type: LogTypeConsume, UserId: f.user.Id, Quota: 41, RequestId: "original"}
-	require.ErrorIs(t, createLog(row), errLogQueueFull)
+	oldBudget := recoveryBudget
+	recoveryBudget = newDBBudget(2, 1)
+	defer func() { recoveryBudget = oldBudget }()
+	release := recoveryBudget.Try(f.user.Id)
+	result := make(chan error, 1)
+	go func() { result <- createLog(row) }()
+	require.Eventually(t, func() bool { return recoveryBudget.waiting.Load() == 1 || len(result) > 0 }, time.Second, time.Millisecond)
+	release()
+	require.ErrorIs(t, <-result, errLogQueueFull)
 	var saved []ConsumeRecovery
 	require.NoError(t, DB.Find(&saved).Error)
 	require.Len(t, saved, 1)

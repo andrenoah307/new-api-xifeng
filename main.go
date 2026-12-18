@@ -82,6 +82,8 @@ func main() {
 		}
 	}()
 
+	stopPriority := model.StartConsumptionPriority()
+	defer stopPriority()
 	if err := model.RefreshUserRoutingPolicies(); err != nil {
 		common.FatalLog("failed to initialize user routing policies: " + err.Error())
 		return

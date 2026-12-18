@@ -1,6 +1,7 @@
 package model
 
 import (
+	"context"
 	"errors"
 
 	"github.com/QuantumNous/new-api/common"
@@ -21,7 +22,9 @@ func ReserveUserQuota(userId int, amount int) (reserved bool, err error) {
 		return false, ErrInvalidQuotaReserve
 	}
 
-	result := DB.Model(&User{}).
+	db, release := acquireConsumptionDB(context.Background(), userId, walletBudget)
+	defer release()
+	result := db.Model(&User{}).
 		Where("id = ? AND quota >= ?", userId, amount).
 		Update("quota", gorm.Expr("quota - ?", amount))
 	if result.Error != nil {
@@ -43,7 +46,7 @@ func ReserveUserQuota(userId int, amount int) (reserved bool, err error) {
 	}
 
 	var user User
-	err = DB.Select("id").First(&user, userId).Error
+	err = db.Select("id").First(&user, userId).Error
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return false, ErrUserNotFound

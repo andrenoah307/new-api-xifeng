@@ -93,4 +93,6 @@ func TestRefundLiabilityAdmissionFailsClosed(t *testing.T) {
 	router.ServeHTTP(response, httptest.NewRequest(http.MethodPost, "/relay", nil))
 	assert.Equal(t, http.StatusServiceUnavailable, response.Code)
 	assert.False(t, called)
+	assert.NotContains(t, response.Body.String(), "refund")
+	assert.NotContains(t, response.Body.String(), "registration")
 }

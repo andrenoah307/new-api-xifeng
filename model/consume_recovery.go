@@ -22,14 +22,11 @@ type ConsumeRecovery struct {
 var recoveryBudget = dbClass(64, 4, 2)
 
 func preserveConsumeEvent(row *Log, cause error) error {
-	release := recoveryBudget.Try(row.UserId)
-	if release == nil || DB == nil {
-		if release != nil {
-			release()
-		}
+	if DB == nil {
+		recoveryBudget.failures.Add(1)
 		return fmt.Errorf("consume recovery unavailable event=%s: %w", row.EventID, cause)
 	}
-	defer release()
+	defer recoveryBudget.wait(row.UserId)()
 	payload, err := common.Marshal(queuedLog{Log: *row, EventID: row.EventID, ChannelName: row.ChannelName})
 	if err == nil {
 		ctx, cancel := context.WithTimeout(context.Background(), time.Second)
@@ -40,6 +37,7 @@ func preserveConsumeEvent(row *Log, cause error) error {
 		err = tx.Create(&ConsumeRecovery{EventID: row.EventID, RequestID: row.RequestId, UserID: row.UserId, CreatedAt: row.CreatedAt, Payload: payload}).Error
 	}
 	if err != nil {
+		recoveryBudget.failures.Add(1)
 		return fmt.Errorf("consume recovery failed event=%s: %v; original: %w", row.EventID, err, cause)
 	}
 	return fmt.Errorf("consume event retained for reconciliation event=%s: %w", row.EventID, cause)
