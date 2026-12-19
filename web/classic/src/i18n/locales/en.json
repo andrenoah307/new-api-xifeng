@@ -1,5 +1,7 @@
 {
   "translation": {
+    "Bonus credit (not invoiced)": "Bonus credit (not invoiced)",
+    "Linked top-up order": "Linked top-up order",
     "Invoice by amount": "Invoice by amount",
     "Available to invoice: ¥{{amount}}": "Available to invoice: ¥{{amount}}",
     " + Web搜索 {{count}}次 / 1K 次 * {{symbol}}{{price}} * {{ratioType}} {{ratio}}_one": " + Web search {{count}} time / 1K times * {{symbol}}{{price}} * {{ratioType}} {{ratio}}",

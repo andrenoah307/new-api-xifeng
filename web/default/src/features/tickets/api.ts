@@ -67,6 +67,7 @@ export interface TicketInvoice {
 }
 
 export interface TicketInvoiceOrder {
+  invoice_bonus?: { quota: number; parent_trade_no?: string }
   invoice_amount_unverified?: boolean
   original_recharge_money?: number
   id: number

@@ -115,7 +115,7 @@ func TestLegacyInvoiceAmountsAtApplication(t *testing.T) {
 func TestLegacyBonusInvoiceDetailAndExport(t *testing.T) {
 	truncateTables(t)
 	const uid = 789
-	bonus := TopUp{UserId: uid, TradeNo: "legacy-gift", Source: "discount_bonus", PaymentMethod: "discount_bonus", Status: common.TopUpStatusSuccess}
+	bonus := TopUp{UserId: uid, TradeNo: "legacy-paid_bonus", QuotaGranted: 2500000, Source: "discount_bonus", PaymentMethod: "discount_bonus", Status: common.TopUpStatusSuccess}
 	paid := TopUp{UserId: uid, TradeNo: "legacy-paid", Money: 50, Status: common.TopUpStatusSuccess, EpayCredentials: `{"gateway_id":"a","account_name":"A"}`}
 	require.NoError(t, DB.Create(&bonus).Error)
 	require.NoError(t, DB.Create(&paid).Error)
@@ -133,10 +133,15 @@ func TestLegacyBonusInvoiceDetailAndExport(t *testing.T) {
 	assert.Contains(t, string(raw), `"original_recharge_money":0`)
 	filter := InvoiceExportFilter{Keyword: inv.CompanyName}
 	page := &common.PageInfo{Page: 1, PageSize: 10}
-	items, _, err := ListInvoicesForExport(filter, page)
+	assert.Nil(t, rows[0].InvoiceBonus)
+	_, staff, err := GetStaffInvoiceDetail(ticket.Id)
 	require.NoError(t, err)
-	require.Len(t, items, 1)
-	assert.Equal(t, []InvoiceIssuerAmount{{"-", 0}}, items[0].IssuerAmounts)
+	require.Len(t, staff, 1)
+	assert.Equal(t, &InvoiceBonus{Quota: 2500000, ParentTradeNo: paid.TradeNo}, staff[0].InvoiceBonus)
+	items, total, err := ListInvoicesForExport(filter, page)
+	require.NoError(t, err)
+	assert.Empty(t, items)
+	assert.Zero(t, total)
 	require.NoError(t, inv.SetTopUpOrderIDs([]int{bonus.Id, paid.Id}))
 	require.NoError(t, DB.Model(&inv).Updates(map[string]any{"total_money": 50, "top_up_order_ids": inv.TopUpOrderIds}).Error)
 	_, rows, err = GetTicketInvoiceDetail(ticket.Id)
@@ -147,10 +152,13 @@ func TestLegacyBonusInvoiceDetailAndExport(t *testing.T) {
 	items, _, err = ListInvoicesForExport(filter, page)
 	require.NoError(t, err)
 	require.Len(t, items, 1)
+	assert.Equal(t, 1, items[0].OrderCount)
 	assert.Equal(t, []InvoiceIssuerAmount{{"A", 5000}}, items[0].IssuerAmounts)
 	require.NoError(t, DB.Model(&inv).Update("total_money", 0).Error)
 	_, _, err = GetTicketInvoiceDetail(ticket.Id)
 	require.ErrorIs(t, err, ErrInvoiceTaxInvalid)
-	_, _, err = ListInvoicesForExport(filter, page)
-	require.ErrorIs(t, err, ErrInvoiceTaxInvalid)
+	items, total, err = ListInvoicesForExport(filter, page)
+	require.NoError(t, err)
+	assert.Empty(t, items)
+	assert.Zero(t, total)
 }

@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
+import { formatQuota } from '@/lib/format'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { StatusBadge } from '@/components/status-badge'
 import { Button } from '@/components/ui/button'
@@ -159,6 +160,13 @@ export function InvoiceDetail({
                     <TableRow key={o.id}>
                       <TableCell className='font-mono text-xs'>
                         {o.trade_no}
+                        {o.invoice_bonus && (
+                          <div className='text-muted-foreground mt-1 font-sans'>
+                            {t('Bonus credit (not invoiced)')}: {formatQuota(o.invoice_bonus.quota)}
+                            <br />
+                            {t('Linked top-up order')}: {o.invoice_bonus.parent_trade_no || '—'}
+                          </div>
+                        )}
                       </TableCell>
                       <TableCell className='text-muted-foreground text-xs'>
                         {formatTimestampToDate(o.create_time)}

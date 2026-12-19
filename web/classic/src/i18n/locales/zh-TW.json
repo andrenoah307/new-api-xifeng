@@ -1,5 +1,7 @@
 {
   "translation": {
+    "Bonus credit (not invoiced)": "贈送金額（不開票）",
+    "Linked top-up order": "關聯儲值訂單",
     "Invoice by amount": "按金額開票",
     "Available to invoice: ¥{{amount}}": "可開票金額：¥{{amount}}",
     " + Web搜索 {{count}}次 / 1K 次 * {{symbol}}{{price}} * {{ratioType}} {{ratio}}_other": " + Web搜尋 {{count}}次 / 1K 次 * {{symbol}}{{price}} * {{ratioType}} {{ratio}}",

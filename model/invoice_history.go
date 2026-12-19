@@ -1,6 +1,8 @@
 package model
 
 import (
+	"strings"
+
 	"github.com/QuantumNous/new-api/common"
 	"gorm.io/gorm"
 )
@@ -113,4 +115,42 @@ func legacyInvoiceHistory(userID int, appliedAt, total int64, ids []int, orders 
 		h.amounts = nil
 	}
 	return h
+}
+
+// InvoiceBonus is staff-only context, never an invoice share.
+type InvoiceBonus struct {
+	Quota         int64  `json:"quota"`
+	ParentTradeNo string `json:"parent_trade_no,omitempty"`
+}
+
+func GetStaffInvoiceDetail(ticketID int) (*TicketInvoice, []*TopUp, error) {
+	inv, orders, err := GetTicketInvoiceDetail(ticketID)
+	if err != nil || inv.OrderAmounts != "" {
+		return inv, orders, err
+	}
+	gifts := map[string]*TopUp{}
+	var numbers []string
+	for _, o := range orders {
+		if !legacyInvoiceGift(*o) {
+			continue
+		}
+		o.InvoiceBonus = &InvoiceBonus{Quota: o.QuotaGranted}
+		if no, ok := strings.CutSuffix(o.TradeNo, "_bonus"); ok && no != "" {
+			gifts[no] = o
+			numbers = append(numbers, no)
+		}
+	}
+	if len(numbers) == 0 {
+		return inv, orders, nil
+	}
+	var parents []TopUp
+	if err := DB.Select("trade_no", "discount_code_id").Where("user_id = ? AND status = ? AND money > 0 AND trade_no IN ?", inv.UserId, common.TopUpStatusSuccess, numbers).Find(&parents).Error; err != nil {
+		return nil, nil, err
+	}
+	for _, parent := range parents {
+		if gift := gifts[parent.TradeNo]; gift != nil && gift.DiscountCodeId == parent.DiscountCodeId {
+			gift.InvoiceBonus.ParentTradeNo = parent.TradeNo
+		}
+	}
+	return inv, orders, nil
 }

@@ -16,6 +16,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
+import { renderQuota } from '../../helpers/render';
 import React, { useMemo, useState } from 'react';
 import {
   Button,
@@ -105,6 +106,13 @@ const InvoiceDetail = ({
         title: t('订单号'),
         dataIndex: 'trade_no',
         key: 'trade_no',
+        render: (value, order) => order.invoice_bonus ? (
+          <div>
+            {value}
+            <div>{t('Bonus credit (not invoiced)')}: {renderQuota(order.invoice_bonus.quota)}</div>
+            <div>{t('Linked top-up order')}: {order.invoice_bonus.parent_trade_no || '—'}</div>
+          </div>
+        ) : value,
       },
       {
         title: t('创建时间'),

@@ -50,10 +50,24 @@ func attachInvoiceIssuerAmounts(db *gorm.DB, items []*InvoiceExportItem, itemOrd
 			orders[order.Id] = order
 		}
 	}
+	// Filter before counting orders and loading routing notes. Refund snapshots keep their IDs.
+	for i, item := range items {
+		if item.OrderAmounts != "" || item.AppliedAt <= 0 {
+			continue
+		}
+		paid := make([]int, 0, len(itemOrderIDs[i]))
+		for _, id := range itemOrderIDs[i] {
+			if o := orders[id]; o.UserId == item.UserId && legacyInvoiceGift(o) {
+				continue
+			}
+			paid = append(paid, id)
+		}
+		itemOrderIDs[i] = paid
+	}
 	var histories []*invoiceHistory
 	byItem := make(map[int]*invoiceHistory)
 	for i, item := range items {
-		if item.OrderAmounts != "" || item.AppliedAt <= 0 || item.TotalMoney == 0 {
+		if item.OrderAmounts != "" || item.AppliedAt <= 0 {
 			continue
 		}
 		total, err := invoiceMoneyCents(item.TotalMoney)
@@ -69,10 +83,6 @@ func attachInvoiceIssuerAmounts(db *gorm.DB, items []*InvoiceExportItem, itemOrd
 		return err
 	}
 	for index, item := range items {
-		if item.TotalMoney == 0 && item.AppliedAt > 0 && item.OrderAmounts == "" && item.SeparateFeeCents == 0 && legacyGiftOnlyInvoice(item.UserId, itemOrderIDs[index], orders) {
-			item.IssuerAmounts = []InvoiceIssuerAmount{{AccountName: "-", AmountCents: 0}}
-			continue
-		}
 		total, err := invoiceMoneyCents(item.TotalMoney)
 		if err != nil {
 			return err

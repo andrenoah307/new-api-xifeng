@@ -1,5 +1,7 @@
 {
   "translation": {
+    "Bonus credit (not invoiced)": "Crédit offert (non facturé)",
+    "Linked top-up order": "Recharge associée",
     "Invoice by amount": "Facturer par montant",
     "Available to invoice: ¥{{amount}}": "Montant facturable : ¥{{amount}}",
     " + Web搜索 {{count}}次 / 1K 次 * {{symbol}}{{price}} * {{ratioType}} {{ratio}}_many": " + Recherche Web {{count}} fois / 1K fois * {{symbol}}{{price}} * {{ratioType}} {{ratio}}",

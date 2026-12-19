@@ -877,6 +877,7 @@ func ListInvoicesForExport(filter InvoiceExportFilter, pageInfo *common.PageInfo
 		Select("t.user_id, t.id AS ticket_id, ti.company_name, ti.tax_number, ti.email, ti.total_money, ti.created_time AS applied_at, COALESCE(tc.fee_cents, 0) AS separate_fee_cents, ti.top_up_order_ids, ti.order_amounts, ti.remark, t.status, t.created_time, COALESCE(NULLIF(ti.invoice_type, ''), tc.invoice_type) AS invoice_type, tc.mode AS tax_mode, COALESCE(NULLIF(ti.vat_rate_bps, 0), ?) AS tax_rate_bps, CASE WHEN ti.invoice_type IS NOT NULL AND ti.invoice_type <> '' THEN ti.invoice_tax_cents ELSE tc.fee_cents END AS tax_fee_cents", InvoiceVATRateBps).
 		Joins("INNER JOIN ticket_invoices ti ON ti.ticket_id = t.id").
 		Joins("LEFT JOIN invoice_tax_charges tc ON tc.ticket_id = t.id").
+		Where("ti.total_money > 0").
 		Where("ti.invoice_status <> ?", InvoiceStatusRejected).
 		Where("ti.invoice_status <> ? OR t.status <> ?", InvoiceStatusPending, TicketStatusClosed).
 		Where("tc.id IS NULL OR tc.status = ?", "paid").
@@ -938,7 +939,6 @@ func ListInvoicesForExport(filter InvoiceExportFilter, pageInfo *common.PageInfo
 		return nil, 0, err
 	}
 
-	owners := map[int]int{}
 	itemOrderIDs := make([][]int, len(items))
 	for index, item := range items {
 		var orderIds []int
@@ -947,8 +947,15 @@ func ListInvoicesForExport(filter InvoiceExportFilter, pageInfo *common.PageInfo
 				return nil, 0, err
 			}
 		}
-		item.OrderCount = len(orderIds)
 		itemOrderIDs[index] = orderIds
+	}
+	if err := attachInvoiceIssuerAmounts(DB, items, itemOrderIDs); err != nil {
+		return nil, 0, err
+	}
+	owners := map[int]int{}
+	for index, item := range items {
+		orderIds := itemOrderIDs[index]
+		item.OrderCount = len(orderIds)
 		for _, id := range orderIds {
 			owners[id] = item.UserId
 		}
@@ -965,9 +972,6 @@ func ListInvoicesForExport(filter InvoiceExportFilter, pageInfo *common.PageInfo
 			}
 		}
 		item.PaymentRoutingNotes = strings.Join(rows, "\n")
-	}
-	if err := attachInvoiceIssuerAmounts(DB, items, itemOrderIDs); err != nil {
-		return nil, 0, err
 	}
 
 	return items, total, nil

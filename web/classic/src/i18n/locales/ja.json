@@ -1,5 +1,7 @@
 {
   "translation": {
+    "Bonus credit (not invoiced)": "特典残高（請求書対象外）",
+    "Linked top-up order": "関連するチャージ注文",
     "Invoice by amount": "金額を指定して発行",
     "Available to invoice: ¥{{amount}}": "発行可能額：¥{{amount}}",
     " + Web搜索 {{count}}次 / 1K 次 * {{symbol}}{{price}} * {{ratioType}} {{ratio}}_one": " + Web検索 {{count}}回 / 1K回 * {{symbol}}{{price}} * {{ratioType}} {{ratio}}_one",

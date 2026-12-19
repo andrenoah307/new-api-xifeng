@@ -280,7 +280,11 @@ func buildTicketDetailResponse(ticket *model.Ticket, staff bool) (gin.H, error) 
 	}
 
 	if ticket.Type == model.TicketTypeInvoice {
-		invoice, orders, err := model.GetTicketInvoiceDetail(ticket.Id)
+		detail := model.GetTicketInvoiceDetail
+		if staff {
+			detail = model.GetStaffInvoiceDetail
+		}
+		invoice, orders, err := detail(ticket.Id)
 		if err != nil && !errors.Is(err, model.ErrTicketInvoiceNotFound) {
 			return nil, err
 		}
@@ -946,7 +950,7 @@ func GetTicketInvoice(c *gin.Context) {
 	if !ensureTicketAccessible(c, existing) {
 		return
 	}
-	invoice, orders, err := model.GetTicketInvoiceDetail(ticketId)
+	invoice, orders, err := model.GetStaffInvoiceDetail(ticketId)
 	if err != nil {
 		handleTicketError(c, err)
 		return

@@ -1,5 +1,7 @@
 {
   "translation": {
+    "Bonus credit (not invoiced)": "Số tiền tặng (không xuất hóa đơn)",
+    "Linked top-up order": "Đơn nạp liên kết",
     "Invoice by amount": "Xuất hóa đơn theo số tiền",
     "Available to invoice: ¥{{amount}}": "Có thể xuất hóa đơn: ¥{{amount}}",
     " + Web搜索 {{count}}次 / 1K 次 * {{symbol}}{{price}} * {{ratioType}} {{ratio}}_one": " + Tìm kiếm Web {{count}} lần / 1K lần * {{symbol}}{{price}} * {{ratioType}} {{ratio}}",
