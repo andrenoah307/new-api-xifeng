@@ -40,6 +40,7 @@ import {
 import { StatusContext } from '../../../../context/Status';
 import { InvoiceTaxFields } from '../../../ticket/InvoiceTax';
 import { useNavigate } from 'react-router-dom';
+import { invoiceInputCents } from '../../../../../../shared/finance-money';
 import { filterInvoiceOrders } from '../../../../../../shared/invoice-order-filter';
 
 const { Text, Title } = Typography;
@@ -69,7 +70,19 @@ const CreateInvoiceTicketModal = ({
     [orders, appliedSearch],
   );
   const [selectedOrderIds, setSelectedOrderIds] = useState([]);
-  const [invoiceAmount, setInvoiceAmount] = useState(0);
+  const [byAmount, setByAmount] = useState(true);
+  const [available, setAvailable] = useState(null);
+  const [amountText, setAmountText] = useState('');
+  const cents = invoiceInputCents(amountText);
+  const validAmount = cents > 0 && cents <= available && !ordersLoading;
+  const invoiceAmount = byAmount
+    ? cents / 100
+    : Number(
+        orders
+          .filter((o) => selectedOrderIds.includes(o.id))
+          .reduce((sum, o) => sum + Number(o.money || 0), 0)
+          .toFixed(2),
+      );
   const [refundConflict, setRefundConflict] = useState(null);
   const [refundConflictAcked, setRefundConflictAcked] = useState(false);
   const [statusState] = useContext(StatusContext);
@@ -80,12 +93,13 @@ const CreateInvoiceTicketModal = ({
     setOrdersLoading(true);
     try {
       const res = await API.get('/api/ticket/invoice/eligible_orders', {
-        params: { invoice_type: tax.invoice_type },
+        params: { invoice_type: tax.invoice_type, by_amount: byAmount },
         signal,
       });
       if (signal?.aborted) return;
       if (res.data?.success) {
-        setOrders(res.data?.data || []);
+        if (byAmount) setAvailable(res.data.data?.available_cents ?? null);
+        else setOrders(res.data?.data || []);
       } else {
         showError(res.data?.message || t('加载订单失败'));
       }
@@ -103,7 +117,9 @@ const CreateInvoiceTicketModal = ({
       setAppliedSearch('');
       setSelectedOrderIds([]);
       setOrders([]);
-      setInvoiceAmount(0);
+      setByAmount(true);
+      setAvailable(null);
+      setAmountText('');
       formApiRef.current?.setValues({
         company_name: '',
         tax_number: '',
@@ -114,10 +130,12 @@ const CreateInvoiceTicketModal = ({
     }
     setSelectedOrderIds([]);
     setOrders([]);
+    setAvailable(null);
+    setAmountText('');
     const controller = new AbortController();
     loadOrders(controller.signal);
     return () => controller.abort();
-  }, [visible, tax.invoice_type]);
+  }, [visible, tax.invoice_type, byAmount]);
 
   useEffect(() => {
     if (visible) {
@@ -129,14 +147,6 @@ const CreateInvoiceTicketModal = ({
       setRefundConflictAcked(false);
     }
   }, [visible]);
-
-  // 选中订单时自动计算开票金额
-  useEffect(() => {
-    const total = orders
-      .filter((o) => selectedOrderIds.includes(o.id))
-      .reduce((sum, o) => sum + Number(o.money || 0), 0);
-    setInvoiceAmount(Number(total.toFixed(2)));
-  }, [selectedOrderIds, orders]);
 
   const orderColumns = useMemo(
     () => [
@@ -190,13 +200,14 @@ const CreateInvoiceTicketModal = ({
 
   const canSubmit =
     tax.ready &&
-    selectedOrderIds.length > 0 &&
+    (byAmount ? validAmount : selectedOrderIds.length > 0) &&
     (minInvoiceAmount <= 0 || invoiceAmount >= minInvoiceAmount) &&
     !(refundConflict?.has_refunds && !refundConflictAcked);
 
   const handleSubmit = async (values) => {
     if (!tax.ready) return;
-    if (!selectedOrderIds.length) {
+    if (byAmount && !validAmount) return;
+    if (!byAmount && !selectedOrderIds.length) {
       showError(t('请选择至少一个充值订单'));
       return;
     }
@@ -218,7 +229,8 @@ const CreateInvoiceTicketModal = ({
         tax_number: values.tax_number,
         content: values.content || '',
         email: values.email || '',
-        topup_order_ids: selectedOrderIds,
+        topup_order_ids: byAmount ? [] : selectedOrderIds,
+        amount_cents: byAmount ? cents : undefined,
         refund_conflict_acknowledged: refundConflictAcked,
       });
       if (res.data?.success) {
@@ -229,6 +241,10 @@ const CreateInvoiceTicketModal = ({
           navigate(`/console/ticket/${res.data.data.ticket.id}`);
       } else {
         showError(res.data?.message || t('发票申请提交失败'));
+        if (byAmount) {
+          setAvailable(null);
+          loadOrders();
+        }
       }
     } catch (error) {
       showError(t('请求失败'));
@@ -280,6 +296,7 @@ const CreateInvoiceTicketModal = ({
     >
       <div className='flex flex-col gap-4'>
         <InvoiceTaxFields
+          byAmount={byAmount}
           legacyTotalCents={Math.round(invoiceAmount * 100)}
           ids={selectedOrderIds}
           open={visible}
@@ -308,55 +325,89 @@ const CreateInvoiceTicketModal = ({
             {t('我已了解并确认继续申请开票')}
           </Checkbox>
         )}
-        {/* 第一部分：选择账单 */}
-        <div>
-          <Title heading={6} className='!mb-3'>
-            1. {t('选择充值账单')}
-          </Title>
-          <Input
-            aria-label={t('Search order number or exact amount')}
-            placeholder={t('Search order number or exact amount')}
-            value={orderSearch}
-            onChange={setOrderSearch}
-            showClear
-          />
-          <p aria-live='polite' className='my-2 text-sm'>
-            {t('Matching orders: {{count}}', { count: filteredOrders.length })}
-          </p>
-          <Table
-            key={`${tax.invoice_type}:${appliedSearch}`}
-            rowKey='id'
-            columns={orderColumns}
-            dataSource={filteredOrders}
-            loading={ordersLoading}
-            rowSelection={rowSelection}
-            pagination={{
-              pageSize: 10,
-              showSizeChanger: false,
-            }}
-            size='small'
-            scroll={{ x: 600 }}
-            empty={
-              <Empty
-                image={Empty.PRESENTED_IMAGE_SIMPLE}
-                description={t('暂无可开票的充值订单')}
-              />
-            }
-          />
-          <div
-            className='flex flex-wrap gap-2 items-center justify-between mt-3 px-3 py-2 rounded-lg'
-            style={{ background: 'var(--semi-color-fill-0)' }}
-          >
-            <Text type='secondary'>
-              {t('已选择')}: {selectedOrderIds.length}/{orders.length} {t('笔')}
-            </Text>
-            <Space align='center'>
-              <Text type='secondary'>{t('开票金额')}:</Text>
-              <Text strong>¥ {invoiceAmount.toFixed(2)}</Text>
-            </Space>
+        <Button
+          onClick={() => {
+            setSelectedOrderIds([]);
+            setAvailable(null);
+            setByAmount(!byAmount);
+          }}
+        >
+          {byAmount ? t('选择充值账单') : t('Invoice by amount')}
+        </Button>
+        {byAmount ? (
+          <div>
+            <Title heading={6} className='!mb-3'>
+              1. {t('开票金额')} (CNY)
+            </Title>
+            <Input
+              aria-label={t('开票金额')}
+              value={amountText}
+              onChange={setAmountText}
+              validateStatus={amountText && !validAmount ? 'error' : undefined}
+            />
+            <Button
+              theme='borderless'
+              loading={ordersLoading}
+              disabled={available === null}
+              onClick={() => setAmountText((available / 100).toFixed(2))}
+            >
+              {t('Available to invoice: ¥{{amount}}', {
+                amount: available === null ? '—' : (available / 100).toFixed(2),
+              })}
+            </Button>
           </div>
-        </div>
-
+        ) : (
+          <div>
+            <Title heading={6} className='!mb-3'>
+              1. {t('选择充值账单')}
+            </Title>
+            <Input
+              aria-label={t('Search order number or exact amount')}
+              placeholder={t('Search order number or exact amount')}
+              value={orderSearch}
+              onChange={setOrderSearch}
+              showClear
+            />
+            <p aria-live='polite' className='my-2 text-sm'>
+              {t('Matching orders: {{count}}', {
+                count: filteredOrders.length,
+              })}
+            </p>
+            <Table
+              key={`${tax.invoice_type}:${appliedSearch}`}
+              rowKey='id'
+              columns={orderColumns}
+              dataSource={filteredOrders}
+              loading={ordersLoading}
+              rowSelection={rowSelection}
+              pagination={{
+                pageSize: 10,
+                showSizeChanger: false,
+              }}
+              size='small'
+              scroll={{ x: 600 }}
+              empty={
+                <Empty
+                  image={Empty.PRESENTED_IMAGE_SIMPLE}
+                  description={t('暂无可开票的充值订单')}
+                />
+              }
+            />
+            <div
+              className='flex flex-wrap gap-2 items-center justify-between mt-3 px-3 py-2 rounded-lg'
+              style={{ background: 'var(--semi-color-fill-0)' }}
+            >
+              <Text type='secondary'>
+                {t('已选择')}: {selectedOrderIds.length}/{orders.length}{' '}
+                {t('笔')}
+              </Text>
+              <Space align='center'>
+                <Text type='secondary'>{t('开票金额')}:</Text>
+                <Text strong>¥ {invoiceAmount.toFixed(2)}</Text>
+              </Space>
+            </div>
+          </div>
+        )}
         {/* 第二部分：填写发票抬头 */}
         <div>
           <Title heading={6} className='!mb-3'>

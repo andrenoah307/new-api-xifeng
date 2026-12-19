@@ -97,6 +97,7 @@ export function InvoiceTaxNotice() {
 }
 
 export function InvoiceTaxFields({
+  byAmount,
   ids,
   open,
   onChange,
@@ -155,12 +156,13 @@ export function InvoiceTaxFields({
         !!config &&
         !config.invoice_ticket_creation_blocked &&
         ((!config.module_enabled && !config.invoice_workflow_required) ||
+          byAmount ||
           !!current),
       invoice_type: type,
       tax_payment_method: method,
       tax_quote: current?.token || '',
     });
-  }, [config, current, type, method, onChange]);
+  }, [byAmount, config, current, type, method, onChange]);
   if (!config) return <p>{t('Loading...')}</p>;
   if (config.invoice_ticket_creation_blocked) {
     return (
@@ -300,7 +302,9 @@ export function InvoiceTaxPayment({ charge, rejected }) {
     try {
       const { data } = await API.post(
         `/api/ticket/invoice/${charge.ticket_id}/tax/pay`,
-        { payment_method: method },
+        {
+          payment_method: method,
+        },
       );
       if (!data.success) throw new Error(data.message);
       const form = document.createElement('form');

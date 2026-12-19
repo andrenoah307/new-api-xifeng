@@ -194,8 +194,13 @@ func quoteRefundFinanceTx(tx *gorm.DB, userID, quota int, excludedTicket ...int)
 			return nil, ErrRefundFinanceReview
 		}
 		for _, id := range ids {
-			if _, exists := invoiceByOrder[id]; exists {
-				return nil, ErrRefundFinanceReview
+			if prior, exists := invoiceByOrder[id]; exists {
+				if prior.OrderAmounts == "" || invoice.OrderAmounts == "" {
+					return nil, ErrRefundFinanceReview
+				}
+				if prior.InvoiceStatus == InvoiceStatusPending {
+					continue
+				}
 			}
 			invoiceByOrder[id] = invoice
 		}
@@ -262,6 +267,9 @@ func quoteRefundFinanceTx(tx *gorm.DB, userID, quota int, excludedTicket ...int)
 		if invoice.InvoiceStatus == InvoiceStatusPending {
 			return nil, ErrRefundFinancePending
 		}
+		if invoice.OrderAmounts != "" {
+			invoice.TicketId = 0
+		} // Per-ticket corrections are derived from the split snapshots.
 		if invoice.TicketId != 0 {
 			var chargeCount int64
 			if err := tx.Model(&InvoiceTaxCharge{}).Where("ticket_id = ? AND status = ? AND fee_cents > 0", invoice.TicketId, "paid").Count(&chargeCount).Error; err != nil {

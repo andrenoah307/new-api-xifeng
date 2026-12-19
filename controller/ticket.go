@@ -72,6 +72,7 @@ type CreateInvoiceTicketRequest struct {
 	CompanyAddress             string `json:"company_address"`
 	CompanyPhone               string `json:"company_phone"`
 	Email                      string `json:"email"`
+	AmountCents                *int64 `json:"amount_cents"`
 	TopUpOrderIds              []int  `json:"topup_order_ids"`
 	RefundConflictAcknowledged bool   `json:"refund_conflict_acknowledged"`
 }
@@ -822,6 +823,15 @@ func BatchUpdateTicketStatus(c *gin.Context) {
 }
 
 func GetEligibleInvoiceOrders(c *gin.Context) {
+	if c.Query("by_amount") == "true" {
+		cents, err := model.AvailableInvoiceCents(c.GetInt("id"), c.DefaultQuery("invoice_type", "ordinary"))
+		if err != nil {
+			handleTicketError(c, err)
+			return
+		}
+		common.ApiSuccess(c, gin.H{"available_cents": cents})
+		return
+	}
 	topUps, err := model.GetEligibleInvoiceOrders(c.GetInt("id"), c.DefaultQuery("invoice_type", "ordinary"))
 	if err != nil {
 		common.ApiError(c, err)
@@ -870,7 +880,18 @@ func CreateInvoiceTicket(c *gin.Context) {
 		return
 	}
 
+	var amount int64
+	if req.AmountCents != nil {
+		amount = *req.AmountCents
+		if amount <= 0 || len(req.TopUpOrderIds) > 0 {
+			common.ApiErrorI18n(c, i18n.MsgInvalidParams)
+			return
+		}
+	}
 	subject := strings.TrimSpace(req.Subject)
+	if subject == "" && amount > 0 {
+		subject = fmt.Sprintf("发票申请（%.2f 元）", float64(amount)/100)
+	}
 	if subject == "" {
 		subject = fmt.Sprintf("发票申请（%d 笔订单）", len(req.TopUpOrderIds))
 	}
@@ -892,6 +913,7 @@ func CreateInvoiceTicket(c *gin.Context) {
 		CompanyPhone:     req.CompanyPhone,
 		Email:            req.Email,
 		TopUpOrderIds:    req.TopUpOrderIds,
+		AmountCents:      amount,
 	})
 	if err != nil {
 		handleTicketError(c, err)

@@ -272,11 +272,26 @@ export async function createInvoiceTicket(data: {
   content: string
   email: string
   topup_order_ids: number[]
+  amount_cents?: number
   refund_conflict_acknowledged?: boolean
 }): Promise<{ id: number } | null> {
   const res = await api.post('/api/ticket/invoice/', data)
   if (!res.data.success) throw new Error(res.data.message)
   return res.data?.data?.ticket ?? null
+}
+
+export async function getInvoiceAvailableCents(
+  invoiceType: string
+): Promise<number> {
+  const res = await api.get('/api/ticket/invoice/eligible_orders', {
+    params: { invoice_type: invoiceType, by_amount: true },
+  })
+  if (
+    !res.data.success ||
+    !Number.isSafeInteger(res.data.data?.available_cents)
+  )
+    throw new Error(res.data.message)
+  return res.data.data.available_cents
 }
 
 export async function getEligibleInvoiceOrders(

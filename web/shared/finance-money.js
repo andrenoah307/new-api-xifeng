@@ -40,3 +40,10 @@ export function createFinanceMoney(unit, rate) {
   }
   return {valid, parse, input, format};
 }
+
+export function invoiceInputCents(value) {
+  if (!/^\d{1,10}(?:\.\d{1,2})?$/.test(value)) return 0;
+  const [whole, fraction = ''] = value.split('.');
+  const cents = Number(whole + fraction.padEnd(2, '0'));
+  return cents <= 100_000_000_000 ? cents : 0;
+}

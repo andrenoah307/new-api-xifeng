@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createFinanceMoney } from './finance-money.js';
+import { createFinanceMoney, invoiceInputCents } from './finance-money.js';
 
 test('CNY conversion uses configured unit and exchange rate, including signed differences', () => {
   const money = createFinanceMoney('500000', '7');
@@ -24,4 +24,11 @@ test('missing configuration and invalid amounts cannot silently change accountin
   assert.equal(missing.parse('7'),null);
   const money=createFinanceMoney('500000','7');
   for(const value of ['', '-1','NaN','Infinity','1e100','1000000000000000000000']) assert.equal(money.parse(value),null);
+});
+
+test('invoice input represents whole cents without rounding an over-precise amount', () => {
+  assert.equal(invoiceInputCents('500'), 50000);
+  assert.equal(invoiceInputCents('224.85'), 22485);
+  assert.equal(invoiceInputCents('0.01'), 1);
+  for (const value of ['0', '-10', '5e2', '0.005', '1000000000.01', '']) assert.equal(invoiceInputCents(value), 0);
 });
