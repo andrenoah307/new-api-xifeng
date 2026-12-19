@@ -103,6 +103,25 @@ func QuoteInvoiceTax(db *gorm.DB, userID int, orderIDs []int, invoiceType string
 	if err != nil {
 		return empty, err
 	}
+	orders, err := fetchSuccessTopUpsByIds(db, userID, ids)
+	if err == nil {
+		err = CheckInvoiceApplicationAccess(db, config, userID, orders)
+	}
+	if err == nil {
+		orders, err = remainingInvoiceOrders(db, userID, orders, true)
+	}
+	if err != nil {
+		return empty, err
+	}
+	if len(orders) != len(ids) {
+		return empty, ErrTicketInvoiceOrderInvalid
+	}
+	return quoteRemainingOrders(db, userID, ids, invoiceType, config, orders)
+}
+
+func quoteRemainingOrders(db *gorm.DB, userID int, ids []int, invoiceType string, config InvoiceTaxConfig, orders []*TopUp) (InvoiceTaxQuote, error) {
+	var empty InvoiceTaxQuote
+	var err error
 	if !config.ModuleEnabled {
 		config.Enabled = false
 	}
@@ -111,19 +130,6 @@ func QuoteInvoiceTax(db *gorm.DB, userID int, orderIDs []int, invoiceType string
 	}
 	if invoiceType != "ordinary" && invoiceType != "special" {
 		return empty, ErrInvoiceTaxInvalid
-	}
-	orders, err := fetchSuccessTopUpsByIds(db, userID, ids)
-	if err == nil {
-		err = CheckInvoiceApplicationAccess(db, config, userID, orders)
-	}
-	if err == nil {
-		orders, err = adjustInvoiceOrdersForRefunds(db, orders)
-	}
-	if err != nil {
-		return empty, err
-	}
-	if len(orders) != len(ids) {
-		return empty, ErrTicketInvoiceOrderInvalid
 	}
 	var cents, prepaidNet, prepaidTax int64
 	for _, order := range orders {
@@ -182,6 +188,14 @@ func QuoteInvoiceTax(db *gorm.DB, userID int, orderIDs []int, invoiceType string
 		quote, err = CalculateInvoiceTax(cents, invoiceType, config)
 		if err != nil {
 			return quote, err
+		}
+	}
+	if quote.FeeCents > 0 {
+		// A separate legacy surcharge has no per-order share in a split invoice.
+		for _, o := range orders {
+			if o.Money != o.OriginalRechargeMoney {
+				return empty, ErrTicketInvoiceOrderInvalid
+			}
 		}
 	}
 	quote.PrepaidNetCents, quote.PrepaidTaxCents = prepaidNet, prepaidTax

@@ -460,8 +460,8 @@ export function CreateInvoiceTicketDialog({
                       <TableHead className='w-[100px]'>
                         {t('Payment Method')}
                       </TableHead>
-                      <TableHead className='w-[100px]'>
-                        {t('Paid Amount')}
+                      <TableHead className='w-[150px]'>
+                        {t('Remaining invoice amount')}
                       </TableHead>
                       <TableHead className='w-[160px]'>
                         {t('Created')}

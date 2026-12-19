@@ -3903,6 +3903,7 @@
     "Order Payment Method": "Способ оплаты (заказа)",
     "Order tax converted (CNY)": "Зачисление налога заказа (CNY)",
     "Order tax was not converted; existing financial records were preserved.": "Часть налогов заказов не зачислена на баланс; исходные финансовые записи сохранены.",
+    "Order top-up amount": "Сумма пополнения заказа",
     "Orders": "Заказы",
     "Ordinary invoice fee (%)": "Сбор за обычный счёт-фактуру (%)",
     "Ordinary VAT invoice": "Обычный счёт НДС",

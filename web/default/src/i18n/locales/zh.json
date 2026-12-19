@@ -3903,6 +3903,7 @@
     "Order Payment Method": "订单支付方式",
     "Order tax converted (CNY)": "转换订单税金（元）",
     "Order tax was not converted; existing financial records were preserved.": "部分订单税金未转换，已保留原财务记录。",
+    "Order top-up amount": "订单充值金额",
     "Orders": "订单数",
     "Ordinary invoice fee (%)": "普票开票费用（%）",
     "Ordinary VAT invoice": "增值税普通发票",

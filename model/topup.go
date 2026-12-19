@@ -37,6 +37,7 @@ type TopUp struct {
 	UserId                    int     `json:"user_id" gorm:"index;uniqueIndex:,composite:checkout_request,priority:1"`
 	Amount                    int64   `json:"amount"`
 	Money                     float64 `json:"money"`
+	OriginalRechargeMoney     float64 `json:"original_recharge_money,omitempty" gorm:"-"`
 	QuotaGranted              int64   `json:"quota_granted" gorm:"default:0"`
 	TradeNo                   string  `json:"trade_no" gorm:"unique;type:varchar(255);index"`
 	PaymentMethod             string  `json:"payment_method" gorm:"type:varchar(50)"`
@@ -248,7 +249,7 @@ type TopUpFilter struct {
 // attachTopUpInvoiceStatus 为当前页的充值记录回填开票状态：订单被
 // 开票中/已开票的发票覆盖时标记对应状态，其余保持 0（未开票）。
 // TopUpOrderIds 是 JSON 数组文本、无法 SQL JOIN，沿用
-// getProtectedInvoiceOrderSet 的 Go 侧展开方式；这是纯展示字段，
+// invoiceClaimedCents 的 Go 侧展开方式；这是纯展示字段，
 // 单张发票解析失败只记日志跳过，不让列表整体失败。
 func attachTopUpInvoiceStatus(tx *gorm.DB, topups []*TopUp) error {
 	if len(topups) == 0 {

@@ -164,10 +164,10 @@ const CreateInvoiceTicketModal = ({
         render: (v) => v || '-',
       },
       {
-        title: t('实付金额'),
+        title: t('Remaining invoice amount'),
         dataIndex: 'money',
         key: 'money',
-        width: 100,
+        width: 150,
         render: (v) => `¥ ${Number(v || 0).toFixed(2)}`,
       },
       {

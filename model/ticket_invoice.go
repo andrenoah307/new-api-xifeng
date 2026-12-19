@@ -156,25 +156,6 @@ func GetUserInvoiceSummaries(userId int) ([]*TicketInvoice, error) {
 	return invoices, nil
 }
 
-func getProtectedInvoiceOrderSet(tx *gorm.DB, userId int) (map[int]struct{}, error) {
-	var invoices []*TicketInvoice
-	if err := activeInvoiceOrders(tx).Where("user_id = ? AND invoice_status <> ?", userId, InvoiceStatusRejected).Find(&invoices).Error; err != nil {
-		return nil, err
-	}
-
-	used := make(map[int]struct{})
-	for _, invoice := range invoices {
-		orderIds, err := invoice.GetTopUpOrderIDs()
-		if err != nil {
-			return nil, err
-		}
-		for _, orderId := range orderIds {
-			used[orderId] = struct{}{}
-		}
-	}
-	return used, nil
-}
-
 // Closed, unissued applications no longer reserve orders. Reapplying settles
 // any legacy tax ledger in the same transaction as the new application.
 func activeInvoiceOrders(tx *gorm.DB) *gorm.DB {
@@ -280,27 +261,13 @@ func GetEligibleInvoiceOrders(userId int, invoiceType string) ([]*TopUp, error) 
 		}
 	}()
 
-	usedSet, err := getProtectedInvoiceOrderSet(tx, userId)
-	if err != nil {
-		tx.Rollback()
-		return nil, err
-	}
-
 	query := tx.Where("user_id = ? AND status = ?", userId, common.TopUpStatusSuccess)
-	if len(usedSet) > 0 {
-		usedIds := make([]int, 0, len(usedSet))
-		for orderId := range usedSet {
-			usedIds = append(usedIds, orderId)
-		}
-		query = query.Not("id IN ?", usedIds)
-	}
-
 	var topUps []*TopUp
 	if err = query.Order("create_time desc, id desc").Find(&topUps).Error; err != nil {
 		tx.Rollback()
 		return nil, err
 	}
-	topUps, err = adjustInvoiceOrdersForRefunds(tx, topUps)
+	topUps, err = remainingInvoiceOrders(tx, userId, topUps, false)
 	if err != nil {
 		tx.Rollback()
 		return nil, err
@@ -458,19 +425,9 @@ func CreateInvoiceTicket(params CreateInvoiceTicketParams) (*Ticket, *TicketInvo
 		}
 		topUps := plan.Orders
 		if params.AmountCents == 0 {
-			usedSet, err := getProtectedInvoiceOrderSet(tx, params.UserId)
-			if err != nil {
-				return err
-			}
-			for _, orderId := range orderIds {
-				if _, ok := usedSet[orderId]; ok {
-					return ErrTicketInvoiceOrderDuplicate
-				}
-			}
-
 			topUps, err = fetchSuccessTopUpsByIds(tx, params.UserId, orderIds)
 			if err == nil {
-				topUps, err = adjustInvoiceOrdersForRefunds(tx, topUps)
+				topUps, err = remainingInvoiceOrders(tx, params.UserId, topUps, true)
 			}
 			if err != nil {
 				return err
@@ -491,15 +448,23 @@ func CreateInvoiceTicket(params CreateInvoiceTicketParams) (*Ticket, *TicketInvo
 			return ErrTicketInvoiceAmountBelowMin
 		}
 		orderedTopUps = orderTopUps(orderIds, topUps)
+		needsShares := false
 		advancedInvoice := config.ModuleEnabled || config.PolicyEffectiveAt > 0 || config.LegacyFreeOrdinaryEnabled
 		for _, order := range topUps {
 			advancedInvoice = advancedInvoice || order.InvoiceType != ""
+			needsShares = needsShares || order.OriginalRechargeMoney != order.Money
 		}
 		quote := plan.Quote
 		if advancedInvoice && params.AmountCents == 0 {
-			quote, err = QuoteInvoiceTax(tx, params.UserId, orderIds, params.InvoiceType)
+			if len(orderIds) > 500 {
+				return ErrInvoiceTaxInvalid
+			}
+			quote, err = quoteRemainingOrders(tx, params.UserId, orderIds, params.InvoiceType, config, topUps)
 			if err != nil {
 				return err
+			}
+			if params.TaxQuote != "" && params.TaxQuote != quote.Token {
+				return ErrInvoiceTaxQuoteChanged
 			}
 			totalMoney = float64(quote.TotalCents) / 100
 		}
@@ -569,12 +534,26 @@ func CreateInvoiceTicket(params CreateInvoiceTicketParams) (*Ticket, *TicketInvo
 			InvoiceStatus:   InvoiceStatusPending,
 			CreatedTime:     now,
 		}
-		if params.AmountCents > 0 {
+		if params.AmountCents == 0 && needsShares {
+			// Store every share so cancelling an earlier application frees exactly its part.
+			plan.Shares = make(map[int]int64, len(topUps))
+			for _, part := range topUps {
+				cents, err := invoiceMoneyCents(part.Money)
+				if err != nil {
+					return err
+				}
+				plan.Shares[part.Id] = cents
+			}
+		}
+		if len(plan.Shares) > 0 {
 			raw, err := common.Marshal(plan.Shares)
 			if err != nil {
 				return err
 			}
 			invoice.OrderAmounts = string(raw)
+			if _, err := invoiceShares(invoice.OrderAmounts, orderIds, totalMoney); err != nil {
+				return err
+			}
 		}
 		if err := invoice.SetTopUpOrderIDs(orderIds); err != nil {
 			return err
@@ -637,8 +616,9 @@ func GetTicketInvoiceDetail(ticketId int) (*TicketInvoice, []*TopUp, error) {
 	if err != nil {
 		return nil, nil, err
 	}
-	if shares != nil {
-		for _, o := range topUps {
+	for _, o := range topUps {
+		o.OriginalRechargeMoney = o.Money
+		if shares != nil {
 			o.Money = float64(shares[o.Id]) / 100
 		}
 	}

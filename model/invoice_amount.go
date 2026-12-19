@@ -28,6 +28,78 @@ func invoiceShares(raw string, ids []int, total float64) (map[int]int64, error) 
 	return shares, nil
 }
 
+// A negative claim denotes a legacy whole-order invoice without per-order amounts.
+func invoiceClaimedCents(tx *gorm.DB, userID int) (map[int]int64, error) {
+	var claims []TicketInvoice
+	if err := activeInvoiceOrders(tx).Select("top_up_order_ids, order_amounts, total_money").Where("user_id = ? AND invoice_status IN ?", userID, []int{InvoiceStatusPending, InvoiceStatusIssued}).Find(&claims).Error; err != nil {
+		return nil, err
+	}
+	used := map[int]int64{}
+	for _, claim := range claims {
+		ids, err := claim.GetTopUpOrderIDs()
+		if err != nil {
+			return nil, err
+		}
+		shares, err := invoiceShares(claim.OrderAmounts, ids, claim.TotalMoney)
+		if err != nil {
+			return nil, err
+		}
+		for _, id := range ids {
+			if shares == nil {
+				used[id] = -1
+			} else if used[id] >= 0 {
+				used[id] += shares[id]
+			}
+		}
+	}
+	return used, nil
+}
+
+// Apply refunds before subtracting invoice shares. The remaining fee is the
+// complement of the rounded fee already allocated by the amount-based flow.
+func remainingInvoiceOrders(tx *gorm.DB, userID int, orders []*TopUp, selected bool) ([]*TopUp, error) {
+	used, err := invoiceClaimedCents(tx, userID)
+	if err != nil {
+		return nil, err
+	}
+	for _, o := range orders {
+		o.OriginalRechargeMoney = o.Money
+	}
+	orders, err = adjustInvoiceOrdersForRefunds(tx, orders)
+	if err != nil {
+		return nil, err
+	}
+	available := orders[:0]
+	for _, o := range orders {
+		claimed := used[o.Id]
+		if claimed == 0 {
+			available = append(available, o)
+			continue
+		}
+		gross, err := invoiceMoneyCents(o.Money)
+		if err != nil {
+			return nil, err
+		}
+		if claimed < 0 || claimed >= gross {
+			if selected {
+				return nil, ErrTicketInvoiceOrderDuplicate
+			}
+			continue
+		}
+		if o.CheckoutVersion == 1 {
+			if gross != o.PaymentTotalCents || o.InvoiceTaxCents < 0 || o.InvoiceTaxCents >= gross || o.InvoiceNetCents != gross-o.InvoiceTaxCents {
+				return nil, ErrTicketInvoiceOrderInvalid
+			}
+			o.PaymentTotalCents = gross - claimed
+			o.InvoiceTaxCents -= refundProportionalCents(o.InvoiceTaxCents, claimed, gross)
+			o.InvoiceNetCents = o.PaymentTotalCents - o.InvoiceTaxCents
+		}
+		o.Money = float64(gross-claimed) / 100
+		available = append(available, o)
+	}
+	return available, nil
+}
+
 type invoiceAmountPlan struct {
 	Orders []*TopUp
 	IDs    []int
@@ -46,27 +118,9 @@ func planInvoiceAmount(tx *gorm.DB, owner *User, config InvoiceTaxConfig, kind s
 	if restricted && config.InvoiceRestrictedGroupsBlockTickets {
 		return plan, ErrTicketForbidden
 	}
-	var claims []TicketInvoice
-	if err := activeInvoiceOrders(tx).Select("top_up_order_ids, order_amounts, total_money").Where("user_id = ? AND invoice_status IN ?", owner.Id, []int{InvoiceStatusPending, InvoiceStatusIssued}).Find(&claims).Error; err != nil {
+	used, err := invoiceClaimedCents(tx, owner.Id)
+	if err != nil {
 		return plan, err
-	}
-	used := map[int]int64{}
-	for _, claim := range claims {
-		ids, err := claim.GetTopUpOrderIDs()
-		if err != nil {
-			return plan, err
-		}
-		shares, err := invoiceShares(claim.OrderAmounts, ids, claim.TotalMoney)
-		if err != nil {
-			return plan, err
-		}
-		for _, id := range ids {
-			if shares == nil {
-				used[id] = -1
-			} else if used[id] >= 0 {
-				used[id] += shares[id]
-			}
-		}
 	}
 	var orders []*TopUp
 	query := tx.Where("user_id = ? AND status = ?", owner.Id, common.TopUpStatusSuccess)
@@ -83,10 +137,11 @@ func planInvoiceAmount(tx *gorm.DB, owner *User, config InvoiceTaxConfig, kind s
 		}
 		legacy := (o.InvoiceType == "" || o.InvoiceType == "none") && !restricted && kind == "ordinary" && config.LegacyFreeOrdinaryEnabled && config.AllowsLegacyInvoice(o) && IsCNYInvoiceTopUp(o)
 		if legacy || o.InvoiceType == kind && (o.CheckoutVersion == 1 || o.CheckoutVersion == 0 && IsCNYInvoiceTopUp(o)) {
+			o.OriginalRechargeMoney = o.Money
 			candidates = append(candidates, o)
 		}
 	}
-	orders, err := adjustInvoiceOrdersForRefunds(tx, candidates)
+	orders, err = adjustInvoiceOrdersForRefunds(tx, candidates)
 	if err != nil {
 		return plan, err
 	}

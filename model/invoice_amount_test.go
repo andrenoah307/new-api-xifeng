@@ -1,10 +1,11 @@
 package model
 
 import (
+	"testing"
+
 	"github.com/QuantumNous/new-api/common"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"testing"
 )
 
 func TestAmountInvoiceGrossSplit(t *testing.T) {
@@ -22,9 +23,33 @@ func TestAmountInvoiceGrossSplit(t *testing.T) {
 	p.AmountCents = 30001
 	_, _, _, _, err = CreateInvoiceTicket(p)
 	require.Error(t, err)
-	p.AmountCents = 30000
-	second, _, _, _, err := CreateInvoiceTicket(p)
+	orders, err := GetEligibleInvoiceOrders(user.Id, "ordinary")
 	require.NoError(t, err)
+	require.Len(t, orders, 1)
+	assert.Equal(t, 300., orders[0].Money)
+	ids := []int{order.Id}
+	quote, err := QuoteInvoiceTax(DB, user.Id, ids, "ordinary")
+	require.NoError(t, err)
+	assert.EqualValues(t, 30000, quote.TotalCents)
+	assert.EqualValues(t, 1800, quote.PrepaidTaxCents)
+	p.AmountCents = 0
+	p.TopUpOrderIds = ids
+	p.TaxQuote = "stale"
+	_, _, _, _, err = CreateInvoiceTicket(p)
+	require.ErrorIs(t, err, ErrInvoiceTaxQuoteChanged)
+	p.TaxQuote = quote.Token
+	second, rest, _, _, err := CreateInvoiceTicket(p)
+	require.NoError(t, err)
+	assert.Equal(t, 300., rest.TotalMoney)
+	assert.Nil(t, rest.TaxCharge)
+	orders, err = GetEligibleInvoiceOrders(user.Id, "ordinary")
+	require.NoError(t, err)
+	assert.Empty(t, orders)
+	_, detail, err := GetTicketInvoiceDetail(second.Id)
+	require.NoError(t, err)
+	require.Len(t, detail, 1)
+	assert.Equal(t, 300., detail[0].Money)
+	assert.Equal(t, 500., detail[0].OriginalRechargeMoney)
 	for _, id := range []int{first.Id, second.Id} {
 		_, _, _, err = UpdateInvoiceStatus(id, user.Id, InvoiceStatusIssued)
 		require.NoError(t, err)
@@ -93,7 +118,26 @@ func TestAmountInvoiceHistoricalRefundAndReapply(t *testing.T) {
 	cents, err = AvailableInvoiceCents(f.user.Id, "ordinary")
 	require.NoError(t, err)
 	assert.EqualValues(t, 190349, cents)
+	orders, err := GetEligibleInvoiceOrders(f.user.Id, "ordinary")
+	require.NoError(t, err)
+	require.Len(t, orders, 1)
+	assert.Equal(t, old, orders[0].Id)
+	assert.Equal(t, 1903.49, orders[0].Money)
+	p.AmountCents = 0
+	p.TopUpOrderIds = []int{old}
+	rest, _, _, _, err := CreateInvoiceTicket(p)
+	require.NoError(t, err)
+	_, rows, err := GetTicketInvoiceDetail(rest.Id)
+	require.NoError(t, err)
+	require.Len(t, rows, 1)
+	assert.Equal(t, 3000., rows[0].OriginalRechargeMoney)
+	assert.Equal(t, 1903.49, rows[0].Money)
 	_, err = CloseUserTicket(ticket.Id, f.user.Id)
+	require.NoError(t, err)
+	cents, err = AvailableInvoiceCents(f.user.Id, "ordinary")
+	require.NoError(t, err)
+	assert.EqualValues(t, 50000, cents)
+	_, err = CloseUserTicket(rest.Id, f.user.Id)
 	require.NoError(t, err)
 	cents, err = AvailableInvoiceCents(f.user.Id, "ordinary")
 	require.NoError(t, err)

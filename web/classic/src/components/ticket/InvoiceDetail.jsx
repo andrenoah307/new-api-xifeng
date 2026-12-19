@@ -114,11 +114,18 @@ const InvoiceDetail = ({
         render: (value) => (value ? timestamp2string(value) : '-'),
       },
       {
-        title: t('金额'),
+        title: t('Invoice amount'),
         dataIndex: 'money',
         key: 'money',
         width: 120,
         render: (value) => Number(value || 0).toFixed(2),
+      },
+      {
+        title: t('Order top-up amount'),
+        dataIndex: 'original_recharge_money',
+        key: 'original_recharge_money',
+        width: 140,
+        render: (value) => (value == null ? '—' : Number(value).toFixed(2)),
       },
       {
         title: t('完成时间'),

@@ -3903,6 +3903,7 @@
     "Order Payment Method": "Moyen de paiement (commande)",
     "Order tax converted (CNY)": "Taxes de commande converties (CNY)",
     "Order tax was not converted; existing financial records were preserved.": "Certaines taxes de commande n’ont pas été converties ; les données financières ont été conservées.",
+    "Order top-up amount": "Montant de la recharge",
     "Orders": "Commandes",
     "Ordinary invoice fee (%)": "Frais de facture ordinaire (%)",
     "Ordinary VAT invoice": "Facture TVA ordinaire",

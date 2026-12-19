@@ -149,7 +149,8 @@ export function InvoiceDetail({
                   <TableRow>
                     <TableHead>{t('Order Number')}</TableHead>
                     <TableHead>{t('Creation Time')}</TableHead>
-                    <TableHead>{t('Paid Amount')}</TableHead>
+                    <TableHead>{t('Invoice amount')}</TableHead>
+                    <TableHead>{t('Order top-up amount')}</TableHead>
                     <TableHead>{t('Completion Time')}</TableHead>
                   </TableRow>
                 </TableHeader>
@@ -164,6 +165,11 @@ export function InvoiceDetail({
                       </TableCell>
                       <TableCell className='font-mono text-xs'>
                         ¥{o.money.toFixed(2)}
+                      </TableCell>
+                      <TableCell className='font-mono text-xs'>
+                        {o.original_recharge_money == null
+                          ? '—'
+                          : `¥${o.original_recharge_money.toFixed(2)}`}
                       </TableCell>
                       <TableCell className='text-muted-foreground text-xs'>
                         {formatTimestampToDate(o.complete_time)}
