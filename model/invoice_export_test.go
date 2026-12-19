@@ -85,7 +85,7 @@ func TestLegacyInvoiceAmountsAtApplication(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, rows, 2)
 	assert.Equal(t, 48.86, rows[0].Money)
-	assert.Equal(t, 50., rows[0].OriginalRechargeMoney)
+	assert.Equal(t, common.GetPointer(50.), rows[0].OriginalRechargeMoney)
 	assert.Equal(t, 100., rows[1].Money)
 	items, _, err := ListInvoicesForExport(InvoiceExportFilter{Keyword: inv.CompanyName}, &common.PageInfo{Page: 1, PageSize: 10})
 	require.NoError(t, err)
@@ -101,7 +101,7 @@ func TestLegacyInvoiceAmountsAtApplication(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, items, 1)
 	assert.Equal(t, []InvoiceIssuerAmount{{"-", 14885}}, items[0].IssuerAmounts)
-	assert.Equal(t, 50., rows[0].OriginalRechargeMoney)
+	assert.Equal(t, common.GetPointer(50.), rows[0].OriginalRechargeMoney)
 	require.NoError(t, inv.SetTopUpOrderIDs(ids[:1]))
 	require.NoError(t, DB.Model(&inv).Updates(map[string]any{"total_money": 11.37, "top_up_order_ids": inv.TopUpOrderIds}).Error)
 	require.NoError(t, DB.Model(&RefundOrderAllocation{}).Where("refund_ticket_id = ?", 96000).Update("refund_cents", 3863).Error)
@@ -109,5 +109,48 @@ func TestLegacyInvoiceAmountsAtApplication(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, rows, 1)
 	assert.Equal(t, 11.37, rows[0].Money)
-	assert.Equal(t, 50., rows[0].OriginalRechargeMoney)
+	assert.Equal(t, common.GetPointer(50.), rows[0].OriginalRechargeMoney)
+}
+
+func TestLegacyBonusInvoiceDetailAndExport(t *testing.T) {
+	truncateTables(t)
+	const uid = 789
+	bonus := TopUp{UserId: uid, TradeNo: "legacy-gift", Source: "discount_bonus", PaymentMethod: "discount_bonus", Status: common.TopUpStatusSuccess}
+	paid := TopUp{UserId: uid, TradeNo: "legacy-paid", Money: 50, Status: common.TopUpStatusSuccess, EpayCredentials: `{"gateway_id":"a","account_name":"A"}`}
+	require.NoError(t, DB.Create(&bonus).Error)
+	require.NoError(t, DB.Create(&paid).Error)
+	ticket := Ticket{UserId: uid, Type: TicketTypeInvoice, Subject: "bonus", Status: TicketStatusResolved, CreatedTime: 200}
+	require.NoError(t, DB.Create(&ticket).Error)
+	inv := TicketInvoice{UserId: uid, TicketId: ticket.Id, InvoiceStatus: InvoiceStatusIssued, CompanyName: "Bonus QA", CreatedTime: 200}
+	require.NoError(t, inv.SetTopUpOrderIDs([]int{bonus.Id}))
+	require.NoError(t, DB.Create(&inv).Error)
+	_, rows, err := GetTicketInvoiceDetail(ticket.Id)
+	require.NoError(t, err)
+	require.Len(t, rows, 1)
+	assert.False(t, rows[0].InvoiceAmountUnverified)
+	raw, err := common.Marshal(rows[0])
+	require.NoError(t, err)
+	assert.Contains(t, string(raw), `"original_recharge_money":0`)
+	filter := InvoiceExportFilter{Keyword: inv.CompanyName}
+	page := &common.PageInfo{Page: 1, PageSize: 10}
+	items, _, err := ListInvoicesForExport(filter, page)
+	require.NoError(t, err)
+	require.Len(t, items, 1)
+	assert.Equal(t, []InvoiceIssuerAmount{{"-", 0}}, items[0].IssuerAmounts)
+	require.NoError(t, inv.SetTopUpOrderIDs([]int{bonus.Id, paid.Id}))
+	require.NoError(t, DB.Model(&inv).Updates(map[string]any{"total_money": 50, "top_up_order_ids": inv.TopUpOrderIds}).Error)
+	_, rows, err = GetTicketInvoiceDetail(ticket.Id)
+	require.NoError(t, err)
+	require.Len(t, rows, 2)
+	assert.False(t, rows[1].InvoiceAmountUnverified)
+	assert.Equal(t, 50., rows[1].Money)
+	items, _, err = ListInvoicesForExport(filter, page)
+	require.NoError(t, err)
+	require.Len(t, items, 1)
+	assert.Equal(t, []InvoiceIssuerAmount{{"A", 5000}}, items[0].IssuerAmounts)
+	require.NoError(t, DB.Model(&inv).Update("total_money", 0).Error)
+	_, _, err = GetTicketInvoiceDetail(ticket.Id)
+	require.ErrorIs(t, err, ErrInvoiceTaxInvalid)
+	_, _, err = ListInvoicesForExport(filter, page)
+	require.ErrorIs(t, err, ErrInvoiceTaxInvalid)
 }

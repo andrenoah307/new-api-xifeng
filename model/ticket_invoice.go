@@ -452,7 +452,7 @@ func CreateInvoiceTicket(params CreateInvoiceTicketParams) (*Ticket, *TicketInvo
 		advancedInvoice := config.ModuleEnabled || config.PolicyEffectiveAt > 0 || config.LegacyFreeOrdinaryEnabled
 		for _, order := range topUps {
 			advancedInvoice = advancedInvoice || order.InvoiceType != ""
-			needsShares = needsShares || order.OriginalRechargeMoney != order.Money
+			needsShares = needsShares || order.OriginalRechargeMoney == nil || *order.OriginalRechargeMoney != order.Money
 		}
 		quote := plan.Quote
 		if advancedInvoice && params.AmountCents == 0 {
@@ -618,17 +618,22 @@ func GetTicketInvoiceDetail(ticketId int) (*TicketInvoice, []*TopUp, error) {
 	}
 	unverified := false
 	if shares == nil {
+		orders := make(map[int]TopUp, len(topUps))
+		for _, o := range topUps {
+			orders[o.Id] = *o
+		}
 		total, err := invoiceMoneyCents(invoice.TotalMoney)
+		if invoice.TotalMoney == 0 && invoice.TaxCharge == nil && legacyGiftOnlyInvoice(invoice.UserId, orderIds, orders) {
+			total, err = 0, nil
+		}
+
 		if err != nil {
 			return nil, nil, err
 		}
 		if invoice.TaxCharge != nil {
 			total -= invoice.TaxCharge.FeeCents
 		}
-		orders := make(map[int]TopUp, len(topUps))
-		for _, o := range topUps {
-			orders[o.Id] = *o
-		}
+
 		if h := legacyInvoiceHistory(invoice.UserId, invoice.CreatedTime, total, orderIds, orders); h != nil {
 			if err := restoreInvoiceHistory(DB, []*invoiceHistory{h}); err != nil {
 				return nil, nil, err
@@ -639,7 +644,7 @@ func GetTicketInvoiceDetail(ticketId int) (*TicketInvoice, []*TopUp, error) {
 	}
 	for _, o := range topUps {
 		o.InvoiceAmountUnverified = unverified
-		o.OriginalRechargeMoney = o.Money
+		o.OriginalRechargeMoney = common.GetPointer(o.Money)
 		if shares != nil {
 			o.Money = float64(shares[o.Id]) / 100
 		}

@@ -193,7 +193,7 @@ func quoteRemainingOrders(db *gorm.DB, userID int, ids []int, invoiceType string
 	if quote.FeeCents > 0 {
 		// A separate legacy surcharge has no per-order share in a split invoice.
 		for _, o := range orders {
-			if o.Money != o.OriginalRechargeMoney {
+			if o.OriginalRechargeMoney == nil || o.Money != *o.OriginalRechargeMoney {
 				return empty, ErrTicketInvoiceOrderInvalid
 			}
 		}

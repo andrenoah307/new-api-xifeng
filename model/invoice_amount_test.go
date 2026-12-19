@@ -49,7 +49,7 @@ func TestAmountInvoiceGrossSplit(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, detail, 1)
 	assert.Equal(t, 300., detail[0].Money)
-	assert.Equal(t, 500., detail[0].OriginalRechargeMoney)
+	assert.Equal(t, common.GetPointer(500.), detail[0].OriginalRechargeMoney)
 	for _, id := range []int{first.Id, second.Id} {
 		_, _, _, err = UpdateInvoiceStatus(id, user.Id, InvoiceStatusIssued)
 		require.NoError(t, err)
@@ -130,7 +130,7 @@ func TestAmountInvoiceHistoricalRefundAndReapply(t *testing.T) {
 	_, rows, err := GetTicketInvoiceDetail(rest.Id)
 	require.NoError(t, err)
 	require.Len(t, rows, 1)
-	assert.Equal(t, 3000., rows[0].OriginalRechargeMoney)
+	assert.Equal(t, common.GetPointer(3000.), rows[0].OriginalRechargeMoney)
 	assert.Equal(t, 1903.49, rows[0].Money)
 	_, err = CloseUserTicket(ticket.Id, f.user.Id)
 	require.NoError(t, err)

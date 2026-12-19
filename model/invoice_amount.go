@@ -63,7 +63,7 @@ func remainingInvoiceOrders(tx *gorm.DB, userID int, orders []*TopUp, selected b
 		return nil, err
 	}
 	for _, o := range orders {
-		o.OriginalRechargeMoney = o.Money
+		o.OriginalRechargeMoney = common.GetPointer(o.Money)
 	}
 	orders, err = adjustInvoiceOrdersForRefunds(tx, orders)
 	if err != nil {
@@ -137,7 +137,7 @@ func planInvoiceAmount(tx *gorm.DB, owner *User, config InvoiceTaxConfig, kind s
 		}
 		legacy := (o.InvoiceType == "" || o.InvoiceType == "none") && !restricted && kind == "ordinary" && config.LegacyFreeOrdinaryEnabled && config.AllowsLegacyInvoice(o) && IsCNYInvoiceTopUp(o)
 		if legacy || o.InvoiceType == kind && (o.CheckoutVersion == 1 || o.CheckoutVersion == 0 && IsCNYInvoiceTopUp(o)) {
-			o.OriginalRechargeMoney = o.Money
+			o.OriginalRechargeMoney = common.GetPointer(o.Money)
 			candidates = append(candidates, o)
 		}
 	}

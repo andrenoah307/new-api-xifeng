@@ -43,7 +43,7 @@ func attachInvoiceIssuerAmounts(db *gorm.DB, items []*InvoiceExportItem, itemOrd
 	orders := map[int]TopUp{}
 	for start := 0; start < len(ids); start += 500 {
 		var batch []TopUp
-		if err := db.Select("id", "user_id", "money", "status", "checkout_version", "payment_total_cents", "epay_credentials").Where("id IN ?", ids[start:min(start+500, len(ids))]).Find(&batch).Error; err != nil {
+		if err := db.Select("id", "user_id", "money", "status", "source", "payment_method", "checkout_version", "payment_total_cents", "epay_credentials").Where("id IN ?", ids[start:min(start+500, len(ids))]).Find(&batch).Error; err != nil {
 			return err
 		}
 		for _, order := range batch {
@@ -53,7 +53,7 @@ func attachInvoiceIssuerAmounts(db *gorm.DB, items []*InvoiceExportItem, itemOrd
 	var histories []*invoiceHistory
 	byItem := make(map[int]*invoiceHistory)
 	for i, item := range items {
-		if item.OrderAmounts != "" || item.AppliedAt <= 0 {
+		if item.OrderAmounts != "" || item.AppliedAt <= 0 || item.TotalMoney == 0 {
 			continue
 		}
 		total, err := invoiceMoneyCents(item.TotalMoney)
@@ -69,6 +69,10 @@ func attachInvoiceIssuerAmounts(db *gorm.DB, items []*InvoiceExportItem, itemOrd
 		return err
 	}
 	for index, item := range items {
+		if item.TotalMoney == 0 && item.AppliedAt > 0 && item.OrderAmounts == "" && item.SeparateFeeCents == 0 && legacyGiftOnlyInvoice(item.UserId, itemOrderIDs[index], orders) {
+			item.IssuerAmounts = []InvoiceIssuerAmount{{AccountName: "-", AmountCents: 0}}
+			continue
+		}
 		total, err := invoiceMoneyCents(item.TotalMoney)
 		if err != nil {
 			return err
@@ -96,6 +100,9 @@ func attachInvoiceIssuerAmounts(db *gorm.DB, items []*InvoiceExportItem, itemOrd
 			seenOrders[id] = true
 			order, ok := orders[id]
 			if !ok || order.UserId != item.UserId || order.Status != common.TopUpStatusSuccess {
+				continue
+			}
+			if item.OrderAmounts == "" && legacyInvoiceGift(order) {
 				continue
 			}
 			amount, err := invoiceMoneyCents(order.Money)

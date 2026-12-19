@@ -69,6 +69,21 @@ func restoreInvoiceHistory(db *gorm.DB, histories []*invoiceHistory) error {
 	return nil
 }
 
+// A gift is a historical display row, never a paid share or a refund basis.
+func legacyInvoiceGift(o TopUp) bool {
+	return o.Status == common.TopUpStatusSuccess && o.Source == "discount_bonus" && o.PaymentMethod == "discount_bonus" && o.CheckoutVersion == 0 && o.Money == 0 && o.PaymentTotalCents == 0
+}
+
+func legacyGiftOnlyInvoice(userID int, ids []int, orders map[int]TopUp) bool {
+	for _, id := range ids {
+		o := orders[id]
+		if o.UserId != userID || !legacyInvoiceGift(o) {
+			return false
+		}
+	}
+	return len(ids) > 0
+}
+
 func legacyInvoiceHistory(userID int, appliedAt, total int64, ids []int, orders map[int]TopUp) *invoiceHistory {
 	h := &invoiceHistory{userID: userID, appliedAt: appliedAt, total: total, amounts: make(map[int]int64, len(ids))}
 	var gross int64
@@ -77,6 +92,9 @@ func legacyInvoiceHistory(userID int, appliedAt, total int64, ids []int, orders 
 			continue
 		}
 		o, ok := orders[id]
+		if o.UserId == userID && legacyInvoiceGift(o) {
+			continue
+		}
 		amount, err := invoiceMoneyCents(o.Money)
 		if o.CheckoutVersion == 1 {
 			amount = o.PaymentTotalCents
