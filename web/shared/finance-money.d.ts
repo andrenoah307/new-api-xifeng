@@ -4,3 +4,5 @@ export function createFinanceMoney(unit: string, rate: string): {
   input(value: number): string
   format(value: number | string): string
 }
+
+export function invoiceInputCents(value: string): number

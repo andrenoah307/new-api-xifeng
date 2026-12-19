@@ -47,6 +47,7 @@ export function InvoiceTaxNotice() {
 }
 
 export function InvoiceTaxFields({
+  byAmount,
   ids,
   open,
   onChange,
@@ -54,6 +55,7 @@ export function InvoiceTaxFields({
   onTypeChange,
   legacyTotalCents,
 }: {
+  byAmount: boolean
   ids: number[]
   open: boolean
   onChange: (value: InvoiceTaxSelection) => void
@@ -88,6 +90,7 @@ export function InvoiceTaxFields({
         !config.data.invoice_ticket_creation_blocked &&
         ((!config.data.module_enabled &&
           !config.data.invoice_workflow_required) ||
+          byAmount ||
           !!quote.data) &&
         !quote.isFetching &&
         !quote.isError &&
@@ -97,6 +100,7 @@ export function InvoiceTaxFields({
       tax_quote: quote.data?.token ?? '',
     })
   }, [
+    byAmount,
     config.data,
     config.isError,
     quote.data,

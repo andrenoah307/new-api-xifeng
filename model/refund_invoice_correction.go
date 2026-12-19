@@ -58,6 +58,47 @@ func createRefundInvoiceCorrectionsTx(tx *gorm.DB, refund *TicketRefund, allocat
 		}
 		orders[allocation.InvoiceTicketID][allocation.TopUpID] = true
 	}
+	// Money stays on one refund allocation per payment. A split payment may
+	// require multiple full reversals, including a blue reissue of equal value.
+	var split []TicketInvoice
+	if err := tx.Where("user_id = ? AND invoice_status = ? AND order_amounts <> ?", refund.UserId, InvoiceStatusIssued, "").Order("id ASC").Find(&split).Error; err != nil {
+		return err
+	}
+	affected := map[int]RefundOrderAllocation{}
+	for _, row := range allocations {
+		if row.RefundCents > 0 {
+			affected[row.TopUpID] = row
+		}
+	}
+	claimed, targets := map[int]int64{}, map[int]int64{}
+	for _, inv := range split {
+		ids, err := inv.GetTopUpOrderIDs()
+		if err != nil {
+			return err
+		}
+		shares, err := invoiceShares(inv.OrderAmounts, ids, inv.TotalMoney)
+		if err != nil {
+			return err
+		}
+		var target int64
+		for _, id := range ids {
+			row, ok := affected[id]
+			if !ok {
+				target += shares[id]
+				continue
+			}
+			if orders[inv.TicketId] == nil {
+				orders[inv.TicketId] = map[int]bool{}
+			}
+			orders[inv.TicketId][id] = true
+			target += min(shares[id], max(int64(0), min(row.UsedInvoiceCents, row.RemainingInvoiceCents)-claimed[id]))
+			claimed[id] += shares[id]
+		}
+		if len(orders[inv.TicketId]) > 0 {
+			targets[inv.TicketId] = target
+			amounts[inv.TicketId] = 0
+		}
+	}
 	ids := make([]int, 0, len(amounts))
 	for id := range amounts {
 		ids = append(ids, id)
@@ -65,7 +106,8 @@ func createRefundInvoiceCorrectionsTx(tx *gorm.DB, refund *TicketRefund, allocat
 	sort.Ints(ids)
 	for _, invoiceID := range ids {
 		amount := amounts[invoiceID]
-		if amount == 0 {
+		target, splitInvoice := targets[invoiceID]
+		if amount == 0 && !splitInvoice {
 			continue
 		}
 		var invoice TicketInvoice
@@ -103,6 +145,9 @@ func createRefundInvoiceCorrectionsTx(tx *gorm.DB, refund *TicketRefund, allocat
 		}
 		if baseline == 0 {
 			continue
+		}
+		if splitInvoice {
+			amount = baseline - min(target, baseline)
 		}
 		reissue := baseline - amount
 		if baseline < 0 || reissue < 0 || (baseline > 0 && reference == "") {

@@ -231,6 +231,15 @@ func ExportRefundFinance(c *gin.Context) {
 		common.ApiError(c, err)
 		return
 	}
+	writeRow := func(values []string) error {
+		for i, value := range values {
+			trimmed := strings.TrimLeft(value, " \t\r\n")
+			if len(trimmed) > 0 && strings.ContainsRune("=+-@", rune(trimmed[0])) {
+				values[i] = "'" + value
+			}
+		}
+		return writer.Write(values)
+	}
 	for _, row := range refund.Finance.Allocations {
 		correction := corrections[row.InvoiceTicketID]
 		values := []string{strconv.Itoa(id), strconv.Itoa(refund.UserId), row.TradeNo, strconv.Itoa(row.InvoiceTicketID), refundCentsText(row.OriginalPaidCents), strconv.FormatInt(row.OriginalQuota, 10), strconv.FormatInt(row.UsedQuota, 10), strconv.FormatInt(row.RefundableQuota, 10), strconv.FormatInt(row.RefundQuota, 10), refundCentsText(row.RefundCents - row.RefundTaxCents), refundCentsText(row.RefundTaxCents), refundCentsText(row.RefundCents), refundCentsText(row.UsedInvoiceCents), refundCentsText(row.RemainingInvoiceCents), refundCentsText(correction.OriginalCents), refundCentsText(correction.OriginalCents), refundCentsText(correction.ReissueCents), correction.OriginalReference, correction.RedReference, correction.ReissueReference, correction.Status, correction.Evidence}
@@ -260,13 +269,20 @@ func ExportRefundFinance(c *gin.Context) {
 			}
 		}
 		seenInvoices[row.InvoiceTicketID] = true
-		for i, value := range values {
-			trimmed := strings.TrimLeft(value, " \t\r\n")
-			if len(trimmed) > 0 && strings.ContainsRune("=+-@", rune(trimmed[0])) {
-				values[i] = "'" + value
-			}
+		if err := writeRow(values); err != nil {
+			common.ApiError(c, err)
+			return
 		}
-		if err := writer.Write(values); err != nil {
+	}
+	// Split invoices use separate rows to avoid duplicating payment totals.
+	for _, correction := range refund.Finance.InvoiceCorrections {
+		if seenInvoices[correction.InvoiceTicketId] {
+			continue
+		}
+		values := make([]string, 27)
+		values[0], values[1], values[3] = strconv.Itoa(id), strconv.Itoa(refund.UserId), strconv.Itoa(correction.InvoiceTicketId)
+		copy(values[14:], []string{refundCentsText(correction.OriginalCents), refundCentsText(correction.OriginalCents), refundCentsText(correction.ReissueCents), correction.OriginalReference, correction.RedReference, correction.ReissueReference, correction.Status, correction.Evidence})
+		if err := writeRow(values); err != nil {
 			common.ApiError(c, err)
 			return
 		}

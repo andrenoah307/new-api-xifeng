@@ -54,6 +54,7 @@ type RefundPaymentCalculation struct {
 }
 
 type RefundExportInvoice struct {
+	OrderAmounts            string                             `json:"order_amounts,omitempty"`
 	ConsumedOnly            bool                               `json:"consumed_only,omitempty"`
 	AffectedIssuers         []string                           `json:"affected_issuers,omitempty"`
 	UninvoicedIssuerAmounts []InvoiceIssuerAmount              `json:"uninvoiced_issuer_amounts,omitempty"`
@@ -162,7 +163,7 @@ func refundInvoiceExportItemsTx(db *gorm.DB, ticketID int, data *RefundExportDat
 		if amount < 0 || invoice.OriginalCents < 0 || invoice.RefundCents < 0 || (!invoice.ConsumedOnly && (invoice.OriginalCents == 0 || invoice.ReissueCents != invoice.OriginalCents-invoice.RefundCents)) {
 			return nil, ErrRefundExport
 		}
-		items[i].InvoiceExportItem = InvoiceExportItem{UserId: refund.UserId, CompanyName: invoice.CompanyName, TaxNumber: invoice.TaxNumber, Email: invoice.Email, InvoiceType: invoiceType, TaxRateBps: rate, TotalMoney: float64(invoice.OriginalCents) / 100}
+		items[i].InvoiceExportItem = InvoiceExportItem{OrderAmounts: invoice.OrderAmounts, UserId: refund.UserId, CompanyName: invoice.CompanyName, TaxNumber: invoice.TaxNumber, Email: invoice.Email, InvoiceType: invoiceType, TaxRateBps: rate, TotalMoney: float64(invoice.OriginalCents) / 100}
 		items[i].issuerInvoiceTypes = invoice.IssuerInvoiceTypes
 		if len(invoice.IssuerAmounts) == 0 {
 			invoiceItems = append(invoiceItems, &items[i].InvoiceExportItem)
@@ -771,10 +772,10 @@ func buildRefundInvoiceExportTx(tx *gorm.DB, refund *TicketRefund, actorID int, 
 			return nil, refundCalculationError(ErrRefundFinanceCorrectionPending, "invoice_pending", invoice.TicketId, 0)
 		}
 		for _, id := range ids {
-			if allocated[id] > 0 && linked[id] {
+			if whole, exists := linked[id]; allocated[id] > 0 && exists && (whole || invoice.OrderAmounts == "") {
 				return nil, refundCalculationError(ErrRefundExport, "duplicate_invoice", invoice.TicketId, id)
 			}
-			linked[id] = true
+			linked[id] = invoice.OrderAmounts == ""
 		}
 		baseline, err := invoiceMoneyCents(invoice.TotalMoney)
 		if err != nil {
@@ -794,7 +795,7 @@ func buildRefundInvoiceExportTx(tx *gorm.DB, refund *TicketRefund, actorID int, 
 		if baseline == 0 && len(invoiceIssuers[invoice.TicketId]) == 0 {
 			continue // A fully reversed invoice has no active blue amount to reverse again.
 		}
-		result.Invoices = append(result.Invoices, RefundExportInvoice{ConsumedOnly: true, InvoiceTicketID: invoice.TicketId, CompanyName: invoice.CompanyName, TaxNumber: invoice.TaxNumber, Email: invoice.Email, InvoiceType: invoice.InvoiceType, VATRateBps: invoice.VATRateBps, OrderIDs: ids, PaidCents: totalPaid, OriginalCents: baseline, RefundCents: reduction})
+		result.Invoices = append(result.Invoices, RefundExportInvoice{OrderAmounts: invoice.OrderAmounts, ConsumedOnly: true, InvoiceTicketID: invoice.TicketId, CompanyName: invoice.CompanyName, TaxNumber: invoice.TaxNumber, Email: invoice.Email, InvoiceType: invoice.InvoiceType, VATRateBps: invoice.VATRateBps, OrderIDs: ids, PaidCents: totalPaid, OriginalCents: baseline, RefundCents: reduction})
 		result.Invoices[len(result.Invoices)-1].IssuerAmounts = invoiceIssuers[invoice.TicketId]
 		result.Invoices[len(result.Invoices)-1].IssuerInvoiceTypes = invoiceTypes[invoice.TicketId]
 	}

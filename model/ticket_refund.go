@@ -650,7 +650,7 @@ func UpdateRefundStatus(params UpdateRefundStatusParams) (*TicketRefund, *Ticket
 					allocation := RefundOrderAllocation{UsedQuota: payment.UsedQuota, UsedInvoiceCents: payment.UsedCents, RefundTicketID: refund.TicketId, UserID: refund.UserId, TopUpID: payment.OrderID, TradeNo: payment.TradeNo, OriginalQuota: payment.OriginalQuota, RefundQuota: payment.RefundQuota, OriginalPaidCents: payment.PaidCents, RefundCents: payment.RefundCents, OriginalTaxCents: payment.OriginalTaxCents, RefundTaxCents: payment.RefundTaxCents, GiftPolicyVersion: payment.GiftPolicyVersion, OriginalGiftQuota: payment.OriginalGiftQuota, RefundGiftQuota: payment.RefundGiftQuota, Status: "committed"}
 					for _, invoice := range exportData.Invoices {
 						for _, orderID := range invoice.OrderIDs {
-							if orderID == payment.OrderID {
+							if orderID == payment.OrderID && invoice.OrderAmounts == "" {
 								allocation.InvoiceTicketID = invoice.InvoiceTicketID
 							}
 						}

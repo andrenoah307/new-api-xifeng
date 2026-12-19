@@ -55,6 +55,10 @@ func attachInvoiceIssuerAmounts(db *gorm.DB, items []*InvoiceExportItem, itemOrd
 		if err != nil {
 			return err
 		}
+		shares, err := invoiceShares(item.OrderAmounts, itemOrderIDs[index], item.TotalMoney)
+		if err != nil {
+			return err
+		}
 		rows := make([]InvoiceIssuerAmount, 0)
 		positions := map[string]int{}
 		seenOrders := map[int]bool{}
@@ -72,6 +76,9 @@ func attachInvoiceIssuerAmounts(db *gorm.DB, items []*InvoiceExportItem, itemOrd
 			amount, err := invoiceMoneyCents(order.Money)
 			if order.CheckoutVersion == 1 {
 				amount = order.PaymentTotalCents
+			}
+			if shares != nil {
+				amount = shares[id]
 			}
 			if err != nil || amount <= 0 || amount > total-orderTotal {
 				ambiguous = true

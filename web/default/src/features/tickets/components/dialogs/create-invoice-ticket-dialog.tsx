@@ -43,10 +43,12 @@ import {
 import { useStatus } from '@/hooks/use-status'
 import { formatTimestampToDate } from '@/lib/format'
 
+import { invoiceInputCents } from '../../../../../../shared/finance-money'
 import { filterInvoiceOrders } from '../../../../../../shared/invoice-order-filter'
 import {
   createInvoiceTicket,
   getEligibleInvoiceOrders,
+  getInvoiceAvailableCents,
   checkInvoiceRefundConflict,
   type TicketInvoiceOrder,
 } from '../../api'
@@ -115,10 +117,25 @@ export function CreateInvoiceTicketDialog({
   })
   const minInvoiceAmount = Number(status?.min_invoice_amount) || 0
 
+  const [byAmount, setByAmount] = useState(true)
+  const [amountText, setAmountText] = useState('')
+  const available = useQuery({
+    queryKey: [...ticketQueryKeys.eligibleOrders(), 'amount', tax.invoice_type],
+    queryFn: () => getInvoiceAvailableCents(tax.invoice_type),
+    enabled: open && byAmount,
+    staleTime: 0,
+    refetchOnMount: 'always',
+  })
+  const cents = invoiceInputCents(amountText)
+  const validAmount =
+    !available.isFetching &&
+    !available.isError &&
+    cents > 0 &&
+    cents <= (available.data ?? 0)
   const { data: orders = [], isLoading: ordersLoading } = useQuery({
     queryKey: [...ticketQueryKeys.eligibleOrders(), tax.invoice_type],
     queryFn: () => getEligibleInvoiceOrders(tax.invoice_type),
-    enabled: open,
+    enabled: open && !byAmount,
   })
 
   const { data: refundConflict } = useQuery({
@@ -133,6 +150,8 @@ export function CreateInvoiceTicketDialog({
 
   useEffect(() => {
     if (!open) {
+      setByAmount(true)
+      setAmountText('')
       setOrderSearch('')
       setAppliedSearch('')
       setOrderPage(1)
@@ -141,7 +160,7 @@ export function CreateInvoiceTicketDialog({
     }
   }, [open])
 
-  const invoiceAmount = useMemo(
+  const selectedTotal = useMemo(
     () =>
       orders
         .filter((o) => selectedIds.has(o.id))
@@ -149,6 +168,7 @@ export function CreateInvoiceTicketDialog({
     [selectedIds, orders]
   )
 
+  const invoiceAmount = byAmount ? cents / 100 : selectedTotal
   const toggleOrder = useCallback((id: number) => {
     setSelectedIds((prev) => {
       const next = new Set(prev)
@@ -182,6 +202,9 @@ export function CreateInvoiceTicketDialog({
 
   const mutation = useMutation({
     mutationFn: createInvoiceTicket,
+    onError: () => {
+      if (byAmount) void available.refetch()
+    },
     onSuccess: (data) => {
       toast.success(t('Invoice ticket submitted'))
       queryClient.invalidateQueries({ queryKey: ['user'] })
@@ -200,7 +223,8 @@ export function CreateInvoiceTicketDialog({
   const onSubmit = useCallback(
     (values: FormValues) => {
       if (!tax.ready) return
-      if (selectedIds.size === 0) {
+      if (byAmount && !validAmount) return
+      if (!byAmount && selectedIds.size === 0) {
         toast.error(t('Please select at least one order'))
         return
       }
@@ -223,11 +247,15 @@ export function CreateInvoiceTicketDialog({
         tax_number: values.tax_number,
         email: values.email ?? '',
         content: values.content ?? '',
-        topup_order_ids: [...selectedIds],
+        topup_order_ids: byAmount ? [] : [...selectedIds],
+        amount_cents: byAmount ? cents : undefined,
         refund_conflict_acknowledged: refundConflictAcked,
       })
     },
     [
+      byAmount,
+      validAmount,
+      cents,
       selectedIds,
       minInvoiceAmount,
       invoiceAmount,
@@ -241,7 +269,7 @@ export function CreateInvoiceTicketDialog({
   const isSubmitDisabled =
     !tax.ready ||
     mutation.isPending ||
-    selectedIds.size === 0 ||
+    (byAmount ? !validAmount : selectedIds.size === 0) ||
     (minInvoiceAmount > 0 && invoiceAmount < minInvoiceAmount) ||
     (refundConflict?.has_refunds && !refundConflictAcked)
 
@@ -325,120 +353,180 @@ export function CreateInvoiceTicketDialog({
           )}
 
           <InvoiceTaxFields
+            byAmount={byAmount}
             legacyTotalCents={Math.round(invoiceAmount * 100)}
             ids={[...selectedIds]}
             open={open}
             onChange={setTax}
             type={tax.invoice_type}
             onTypeChange={(invoice_type) => {
+              setAmountText('')
               setOrderPage(1)
               setSelectedIds(new Set())
               setTax((current) => ({ ...current, invoice_type, ready: false }))
             }}
           />
-          {/* Step 1: Order selection */}
-          <div>
-            <h4 className='mb-2 text-sm font-medium'>
-              1. {t('Select Top-up Orders')}
-            </h4>
-            <Input
-              type='search'
-              className='mb-2'
-              aria-label={t('Search order number or exact amount')}
-              placeholder={t('Search order number or exact amount')}
-              value={orderSearch}
-              onChange={(event) => setOrderSearch(event.target.value)}
-            />
-            <p
-              className='text-muted-foreground mb-2 text-sm'
-              aria-live='polite'
-            >
-              {t('Matching orders: {{count}}', {
-                count: filteredOrders.length,
-              })}
-            </p>
-            <div className='rounded-md border'>
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead className='w-10'>
-                      <Checkbox
-                        checked={
-                          filteredOrders.length > 0 &&
-                          filteredOrders.every((order) =>
-                            selectedIds.has(order.id)
-                          )
-                        }
-                        onCheckedChange={toggleAll}
-                      />
-                    </TableHead>
-                    <TableHead>{t('Trade No.')}</TableHead>
-                    <TableHead className='w-[100px]'>
-                      {t('Payment Method')}
-                    </TableHead>
-                    <TableHead className='w-[100px]'>
-                      {t('Paid Amount')}
-                    </TableHead>
-                    <TableHead className='w-[160px]'>{t('Created')}</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>{orderRows}</TableBody>
-              </Table>
+          <Button
+            type='button'
+            variant='outline'
+            onClick={() => {
+              setByAmount(!byAmount)
+              setAmountText('')
+              setSelectedIds(new Set())
+            }}
+          >
+            {byAmount ? t('Select Top-up Orders') : t('Invoice by amount')}
+          </Button>
+          {byAmount ? (
+            <div className='space-y-2'>
+              <label htmlFor='invoice-amount'>
+                1. {t('Invoice amount')} (CNY)
+              </label>
+              <Input
+                id='invoice-amount'
+                inputMode='decimal'
+                value={amountText}
+                onChange={(e) => setAmountText(e.target.value)}
+                aria-invalid={!!amountText && !validAmount}
+              />
+              {available.isError ? (
+                <Button
+                  type='button'
+                  variant='outline'
+                  onClick={() => available.refetch()}
+                >
+                  {t('Refresh')}
+                </Button>
+              ) : available.isFetching ? (
+                t('Loading...')
+              ) : (
+                <Button
+                  type='button'
+                  variant='link'
+                  onClick={() =>
+                    setAmountText(((available.data ?? 0) / 100).toFixed(2))
+                  }
+                >
+                  {t('Available to invoice: ¥{{amount}}', {
+                    amount: ((available.data ?? 0) / 100).toFixed(2),
+                  })}
+                </Button>
+              )}
+              {minInvoiceAmount > 0 && (
+                <p>
+                  {t('Minimum invoice amount: {{amount}} CNY', {
+                    amount: minInvoiceAmount,
+                  })}
+                </p>
+              )}
             </div>
-            <nav
-              className='mt-2 flex items-center justify-end gap-2'
-              aria-label={t('Select Top-up Orders')}
-            >
-              <span className='text-sm'>
-                {t('Page {{current}} of {{total}}', {
-                  current: currentOrderPage,
-                  total: orderPageCount,
-                })}
-              </span>
-              <Button
-                type='button'
-                variant='outline'
-                size='icon'
-                title={t('Previous page')}
-                aria-label={t('Previous page')}
-                disabled={ordersLoading || currentOrderPage <= 1}
-                onClick={() => setOrderPage(currentOrderPage - 1)}
+          ) : (
+            <div>
+              <h4 className='mb-2 text-sm font-medium'>
+                1. {t('Select Top-up Orders')}
+              </h4>
+              <Input
+                type='search'
+                className='mb-2'
+                aria-label={t('Search order number or exact amount')}
+                placeholder={t('Search order number or exact amount')}
+                value={orderSearch}
+                onChange={(event) => setOrderSearch(event.target.value)}
+              />
+              <p
+                className='text-muted-foreground mb-2 text-sm'
+                aria-live='polite'
               >
-                <ChevronLeft />
-              </Button>
-              <Button
-                type='button'
-                variant='outline'
-                size='icon'
-                title={t('Next page')}
-                aria-label={t('Next page')}
-                disabled={ordersLoading || currentOrderPage >= orderPageCount}
-                onClick={() => setOrderPage(currentOrderPage + 1)}
-              >
-                <ChevronRight />
-              </Button>
-            </nav>
-            <div className='bg-muted mt-2 flex flex-wrap items-center justify-between gap-2 rounded-md px-3 py-2 text-sm'>
-              <span className='text-muted-foreground'>
-                {t('Selected')}: {selectedIds.size}/{orders.length}{' '}
-                {t('orders_unit')}
-              </span>
-              <span>
-                <span className='text-muted-foreground mr-1'>
-                  {t('Invoice Amount')}:
-                </span>
-                <span className='font-medium'>¥{invoiceAmount.toFixed(2)}</span>
-              </span>
-            </div>
-            {minInvoiceAmount > 0 && (
-              <p className='text-muted-foreground mt-2 text-xs'>
-                {t('Minimum invoice amount: {{amount}} CNY', {
-                  amount: minInvoiceAmount,
+                {t('Matching orders: {{count}}', {
+                  count: filteredOrders.length,
                 })}
               </p>
-            )}
-          </div>
-
+              <div className='rounded-md border'>
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead className='w-10'>
+                        <Checkbox
+                          checked={
+                            filteredOrders.length > 0 &&
+                            filteredOrders.every((order) =>
+                              selectedIds.has(order.id)
+                            )
+                          }
+                          onCheckedChange={toggleAll}
+                        />
+                      </TableHead>
+                      <TableHead>{t('Trade No.')}</TableHead>
+                      <TableHead className='w-[100px]'>
+                        {t('Payment Method')}
+                      </TableHead>
+                      <TableHead className='w-[100px]'>
+                        {t('Paid Amount')}
+                      </TableHead>
+                      <TableHead className='w-[160px]'>
+                        {t('Created')}
+                      </TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>{orderRows}</TableBody>
+                </Table>
+              </div>
+              <nav
+                className='mt-2 flex items-center justify-end gap-2'
+                aria-label={t('Select Top-up Orders')}
+              >
+                <span className='text-sm'>
+                  {t('Page {{current}} of {{total}}', {
+                    current: currentOrderPage,
+                    total: orderPageCount,
+                  })}
+                </span>
+                <Button
+                  type='button'
+                  variant='outline'
+                  size='icon'
+                  title={t('Previous page')}
+                  aria-label={t('Previous page')}
+                  disabled={ordersLoading || currentOrderPage <= 1}
+                  onClick={() => setOrderPage(currentOrderPage - 1)}
+                >
+                  <ChevronLeft />
+                </Button>
+                <Button
+                  type='button'
+                  variant='outline'
+                  size='icon'
+                  title={t('Next page')}
+                  aria-label={t('Next page')}
+                  disabled={ordersLoading || currentOrderPage >= orderPageCount}
+                  onClick={() => setOrderPage(currentOrderPage + 1)}
+                >
+                  <ChevronRight />
+                </Button>
+              </nav>
+              <div className='bg-muted mt-2 flex flex-wrap items-center justify-between gap-2 rounded-md px-3 py-2 text-sm'>
+                <span className='text-muted-foreground'>
+                  {t('Selected')}: {selectedIds.size}/{orders.length}{' '}
+                  {t('orders_unit')}
+                </span>
+                <span>
+                  <span className='text-muted-foreground mr-1'>
+                    {t('Invoice Amount')}:
+                  </span>
+                  <span className='font-medium'>
+                    ¥{invoiceAmount.toFixed(2)}
+                  </span>
+                </span>
+              </div>
+              {minInvoiceAmount > 0 && (
+                <p className='text-muted-foreground mt-2 text-xs'>
+                  {t('Minimum invoice amount: {{amount}} CNY', {
+                    amount: minInvoiceAmount,
+                  })}
+                </p>
+              )}
+            </div>
+          )}
           {/* Step 2: Invoice details form */}
           <div>
             <h4 className='mb-2 text-sm font-medium'>

@@ -41,6 +41,7 @@ type TicketInvoice struct {
 	CompanyPhone    string                    `json:"company_phone" gorm:"type:varchar(32)"`
 	Remark          string                    `json:"remark" gorm:"type:varchar(255)"`
 	Email           string                    `json:"email" gorm:"type:varchar(128);not null"`
+	OrderAmounts    string                    `json:"-" gorm:"type:text"`
 	TopUpOrderIds   string                    `json:"topup_order_ids" gorm:"type:text;not null"`
 	TotalMoney      float64                   `json:"total_money"`
 	InvoiceStatus   int                       `json:"invoice_status" gorm:"type:int;default:1"`
@@ -65,6 +66,7 @@ type CreateInvoiceTicketParams struct {
 	CompanyPhone     string
 	Email            string
 	TopUpOrderIds    []int
+	AmountCents      int64
 }
 
 func (invoice *TicketInvoice) BeforeCreate(tx *gorm.DB) error {
@@ -380,9 +382,15 @@ func CreateInvoiceTicket(params CreateInvoiceTicketParams) (*Ticket, *TicketInvo
 		return nil, nil, nil, nil, ErrTicketInvoiceRemarkTooLong
 	}
 
-	orderIds, err := normalizeTopUpOrderIDs(params.TopUpOrderIds)
-	if err != nil {
-		return nil, nil, nil, nil, err
+	var orderIds []int
+	var err error
+	if params.AmountCents == 0 {
+		orderIds, err = normalizeTopUpOrderIDs(params.TopUpOrderIds)
+		if err != nil {
+			return nil, nil, nil, nil, err
+		}
+	} else if params.AmountCents < 0 || len(params.TopUpOrderIds) > 0 {
+		return nil, nil, nil, nil, ErrInvoiceTaxInvalid
 	}
 
 	var (
@@ -402,7 +410,14 @@ func CreateInvoiceTicket(params CreateInvoiceTicketParams) (*Ticket, *TicketInvo
 		if err != nil {
 			return err
 		}
-		if config.RestrictsInvoiceGroup(owner.Group) {
+		var plan invoiceAmountPlan
+		if params.AmountCents > 0 {
+			plan, err = planInvoiceAmount(tx, &owner, config, params.InvoiceType, params.AmountCents)
+			if err != nil {
+				return err
+			}
+			orderIds = plan.IDs
+		} else if config.RestrictsInvoiceGroup(owner.Group) {
 			orders, err := fetchSuccessTopUpsByIds(tx, params.UserId, orderIds)
 			if err != nil {
 				return err
@@ -441,30 +456,36 @@ func CreateInvoiceTicket(params CreateInvoiceTicketParams) (*Ticket, *TicketInvo
 				}
 			}
 		}
-		usedSet, err := getProtectedInvoiceOrderSet(tx, params.UserId)
-		if err != nil {
-			return err
-		}
-		for _, orderId := range orderIds {
-			if _, ok := usedSet[orderId]; ok {
-				return ErrTicketInvoiceOrderDuplicate
+		topUps := plan.Orders
+		if params.AmountCents == 0 {
+			usedSet, err := getProtectedInvoiceOrderSet(tx, params.UserId)
+			if err != nil {
+				return err
 			}
-		}
+			for _, orderId := range orderIds {
+				if _, ok := usedSet[orderId]; ok {
+					return ErrTicketInvoiceOrderDuplicate
+				}
+			}
 
-		topUps, err := fetchSuccessTopUpsByIds(tx, params.UserId, orderIds)
-		if err == nil {
-			topUps, err = adjustInvoiceOrdersForRefunds(tx, topUps)
-		}
-		if err != nil {
-			return err
-		}
-		if len(topUps) != len(orderIds) {
-			return ErrTicketInvoiceOrderInvalid
-		}
+			topUps, err = fetchSuccessTopUpsByIds(tx, params.UserId, orderIds)
+			if err == nil {
+				topUps, err = adjustInvoiceOrdersForRefunds(tx, topUps)
+			}
+			if err != nil {
+				return err
+			}
+			if len(topUps) != len(orderIds) {
+				return ErrTicketInvoiceOrderInvalid
+			}
 
+		}
 		var totalMoney float64
 		for _, topUp := range topUps {
 			totalMoney += topUp.Money
+		}
+		if params.AmountCents > 0 {
+			totalMoney = float64(params.AmountCents) / 100
 		}
 		if operation_setting.MinInvoiceAmount > 0 && totalMoney < float64(operation_setting.MinInvoiceAmount) {
 			return ErrTicketInvoiceAmountBelowMin
@@ -474,8 +495,8 @@ func CreateInvoiceTicket(params CreateInvoiceTicketParams) (*Ticket, *TicketInvo
 		for _, order := range topUps {
 			advancedInvoice = advancedInvoice || order.InvoiceType != ""
 		}
-		var quote InvoiceTaxQuote
-		if advancedInvoice {
+		quote := plan.Quote
+		if advancedInvoice && params.AmountCents == 0 {
 			quote, err = QuoteInvoiceTax(tx, params.UserId, orderIds, params.InvoiceType)
 			if err != nil {
 				return err
@@ -548,6 +569,13 @@ func CreateInvoiceTicket(params CreateInvoiceTicketParams) (*Ticket, *TicketInvo
 			InvoiceStatus:   InvoiceStatusPending,
 			CreatedTime:     now,
 		}
+		if params.AmountCents > 0 {
+			raw, err := common.Marshal(plan.Shares)
+			if err != nil {
+				return err
+			}
+			invoice.OrderAmounts = string(raw)
+		}
 		if err := invoice.SetTopUpOrderIDs(orderIds); err != nil {
 			return err
 		}
@@ -604,6 +632,15 @@ func GetTicketInvoiceDetail(ticketId int) (*TicketInvoice, []*TopUp, error) {
 	topUps, err := fetchSuccessTopUpsByIds(DB, invoice.UserId, orderIds)
 	if err != nil {
 		return nil, nil, err
+	}
+	shares, err := invoiceShares(invoice.OrderAmounts, orderIds, invoice.TotalMoney)
+	if err != nil {
+		return nil, nil, err
+	}
+	if shares != nil {
+		for _, o := range topUps {
+			o.Money = float64(shares[o.Id]) / 100
+		}
 	}
 	return invoice, orderTopUps(orderIds, topUps), nil
 }
@@ -715,7 +752,7 @@ func updateInvoiceStatus(db *gorm.DB, ticketId int, adminId int, invoiceStatus i
 					return err
 				}
 				for _, id := range otherIDs {
-					if selected[id] {
+					if selected[id] && (invoice.OrderAmounts == "" || other.OrderAmounts == "" || invoice.InvoiceStatus == InvoiceStatusRejected || ticket.Status == TicketStatusClosed) {
 						return ErrTicketInvoiceOrderDuplicate
 					}
 				}
@@ -807,6 +844,7 @@ type InvoiceExportItem struct {
 	TaxNumber           string                `json:"tax_number" gorm:"column:tax_number"`
 	Email               string                `json:"email" gorm:"column:email"`
 	TotalMoney          float64               `json:"total_money" gorm:"column:total_money"`
+	OrderAmounts        string                `json:"-" gorm:"type:text"`
 	TopUpOrderIds       string                `json:"-" gorm:"column:top_up_order_ids"`
 	OrderCount          int                   `json:"order_count" gorm:"-"`
 	Status              int                   `json:"status" gorm:"column:status"`
@@ -827,7 +865,7 @@ func ListInvoicesForExport(filter InvoiceExportFilter, pageInfo *common.PageInfo
 	items := make([]*InvoiceExportItem, 0)
 
 	query := DB.Table("tickets t").
-		Select("t.user_id, t.id AS ticket_id, ti.company_name, ti.tax_number, ti.email, ti.total_money, ti.top_up_order_ids, ti.remark, t.status, t.created_time, COALESCE(NULLIF(ti.invoice_type, ''), tc.invoice_type) AS invoice_type, tc.mode AS tax_mode, COALESCE(NULLIF(ti.vat_rate_bps, 0), ?) AS tax_rate_bps, CASE WHEN ti.invoice_type IS NOT NULL AND ti.invoice_type <> '' THEN ti.invoice_tax_cents ELSE tc.fee_cents END AS tax_fee_cents", InvoiceVATRateBps).
+		Select("t.user_id, t.id AS ticket_id, ti.company_name, ti.tax_number, ti.email, ti.total_money, ti.top_up_order_ids, ti.order_amounts, ti.remark, t.status, t.created_time, COALESCE(NULLIF(ti.invoice_type, ''), tc.invoice_type) AS invoice_type, tc.mode AS tax_mode, COALESCE(NULLIF(ti.vat_rate_bps, 0), ?) AS tax_rate_bps, CASE WHEN ti.invoice_type IS NOT NULL AND ti.invoice_type <> '' THEN ti.invoice_tax_cents ELSE tc.fee_cents END AS tax_fee_cents", InvoiceVATRateBps).
 		Joins("INNER JOIN ticket_invoices ti ON ti.ticket_id = t.id").
 		Joins("LEFT JOIN invoice_tax_charges tc ON tc.ticket_id = t.id").
 		Where("ti.invoice_status <> ?", InvoiceStatusRejected).

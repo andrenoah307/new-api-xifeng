@@ -111,6 +111,7 @@ func TestRefundFinanceFreshRolesAndExport(t *testing.T) {
 		require.NoError(t, db.Create(&model.RefundOrderAllocation{RefundTicketID: 12, TopUpID: id, UserID: 99, TradeNo: "=SUM(1,2)", InvoiceTicketID: 8, OriginalQuota: 2500000000, QuotaPerUnit: "500000", UsedQuota: 1250000000, RefundableQuota: 1250000000, RefundQuota: 1250000000, OriginalPaidCents: 530000, RefundCents: 265000, RefundTaxCents: 15000, UsedInvoiceCents: 265000, RemainingInvoiceCents: 265000, Status: "reserved"}).Error)
 	}
 	require.NoError(t, db.Create(&model.RefundInvoiceCorrection{UserId: 99, RefundTicketId: 12, InvoiceTicketId: 8, OriginalCents: 1060000, RefundCents: 530000, ReissueCents: 530000, Status: "pending"}).Error)
+	require.NoError(t, db.Create(&model.RefundInvoiceCorrection{UserId: 99, RefundTicketId: 12, InvoiceTicketId: 9, OriginalCents: 20000, ReissueCents: 10000, Status: "pending"}).Error)
 	for _, role := range []int{1, 3, 5, 10, 100} {
 		require.NoError(t, db.Model(&model.User{}).Where("id = ?", user.Id).Update("role", role).Error)
 		for _, handler := range []gin.HandlerFunc{ListRefundFinance, ExportRefundFinance, StartRefundInvoiceCorrection, CompleteRefundInvoiceCorrection, GetRefundReconciliation, SubmitRefundReconciliation, ReviewRefundReconciliation, GetInvoiceCorrections, CreateInvoiceCorrection, TransitionInvoiceCorrection, GetRefundPayouts, StartRefundPayout, ReviewRefundPayout} {
@@ -136,7 +137,11 @@ func TestRefundFinanceFreshRolesAndExport(t *testing.T) {
 	assert.Equal(t, "no-store", response.Header().Get("Cache-Control"))
 	rows, err := csv.NewReader(strings.NewReader(strings.TrimPrefix(response.Body.String(), "\xef\xbb\xbf"))).ReadAll()
 	require.NoError(t, err)
-	require.Len(t, rows, 3)
+	require.Len(t, rows, 4)
+	assert.Equal(t, "9", rows[3][3])
+	assert.Empty(t, rows[3][11])
+	assert.Equal(t, "200.00", rows[3][15])
+	assert.Equal(t, "100.00", rows[3][16])
 	assert.Equal(t, "'=SUM(1,2)", rows[1][2])
 	assert.Equal(t, "5000.000000", rows[1][5])
 	assert.Equal(t, "2500.000000", rows[1][6])
