@@ -54,6 +54,7 @@ type RefundPaymentCalculation struct {
 }
 
 type RefundExportInvoice struct {
+	appliedAt               int64                              // Only for the original invoice, never a later reissue.
 	OrderAmounts            string                             `json:"order_amounts,omitempty"`
 	ConsumedOnly            bool                               `json:"consumed_only,omitempty"`
 	AffectedIssuers         []string                           `json:"affected_issuers,omitempty"`
@@ -163,7 +164,7 @@ func refundInvoiceExportItemsTx(db *gorm.DB, ticketID int, data *RefundExportDat
 		if amount < 0 || invoice.OriginalCents < 0 || invoice.RefundCents < 0 || (!invoice.ConsumedOnly && (invoice.OriginalCents == 0 || invoice.ReissueCents != invoice.OriginalCents-invoice.RefundCents)) {
 			return nil, ErrRefundExport
 		}
-		items[i].InvoiceExportItem = InvoiceExportItem{OrderAmounts: invoice.OrderAmounts, UserId: refund.UserId, CompanyName: invoice.CompanyName, TaxNumber: invoice.TaxNumber, Email: invoice.Email, InvoiceType: invoiceType, TaxRateBps: rate, TotalMoney: float64(invoice.OriginalCents) / 100}
+		items[i].InvoiceExportItem = InvoiceExportItem{AppliedAt: invoice.appliedAt, OrderAmounts: invoice.OrderAmounts, UserId: refund.UserId, CompanyName: invoice.CompanyName, TaxNumber: invoice.TaxNumber, Email: invoice.Email, InvoiceType: invoiceType, TaxRateBps: rate, TotalMoney: float64(invoice.OriginalCents) / 100}
 		items[i].issuerInvoiceTypes = invoice.IssuerInvoiceTypes
 		if len(invoice.IssuerAmounts) == 0 {
 			invoiceItems = append(invoiceItems, &items[i].InvoiceExportItem)
@@ -781,6 +782,7 @@ func buildRefundInvoiceExportTx(tx *gorm.DB, refund *TicketRefund, actorID int, 
 		if err != nil {
 			return nil, err
 		}
+		originalFace := baseline
 		if previous, ok := invoiceRemaining[invoice.TicketId]; ok {
 			baseline = previous
 		} else {
@@ -796,6 +798,9 @@ func buildRefundInvoiceExportTx(tx *gorm.DB, refund *TicketRefund, actorID int, 
 			continue // A fully reversed invoice has no active blue amount to reverse again.
 		}
 		result.Invoices = append(result.Invoices, RefundExportInvoice{OrderAmounts: invoice.OrderAmounts, ConsumedOnly: true, InvoiceTicketID: invoice.TicketId, CompanyName: invoice.CompanyName, TaxNumber: invoice.TaxNumber, Email: invoice.Email, InvoiceType: invoice.InvoiceType, VATRateBps: invoice.VATRateBps, OrderIDs: ids, PaidCents: totalPaid, OriginalCents: baseline, RefundCents: reduction})
+		if baseline == originalFace {
+			result.Invoices[len(result.Invoices)-1].appliedAt = invoice.CreatedTime
+		}
 		result.Invoices[len(result.Invoices)-1].IssuerAmounts = invoiceIssuers[invoice.TicketId]
 		result.Invoices[len(result.Invoices)-1].IssuerInvoiceTypes = invoiceTypes[invoice.TicketId]
 	}

@@ -437,6 +437,7 @@
     "Amount the user pays to purchase this plan (USD).": "用户购买该套餐需支付的金额（美元）。",
     "Amount the user pays to purchase this plan; the actual currency depends on the payment gateway.": "用户购买该套餐需支付的金额，具体币种由支付渠道决定",
     "Amount to pay:": "待支付金额：",
+    "Amount unverified": "金额待核实",
     "An invoice is visible only when all linked top-ups match the allowed payment methods and sources.": "仅当全部关联充值均符合允许的支付方式和来源时，才显示该开票申请。",
     "An order was refunded after this application. Review the remaining invoice amount and submit a new application or complete invoice corrections before sending.": "申请后关联订单已发生退款。请核对剩余可开票金额，重新申请或完成红冲换票后再发送。",
     "An unexpected error occurred": "发生意外错误",

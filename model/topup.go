@@ -37,6 +37,7 @@ type TopUp struct {
 	UserId                    int     `json:"user_id" gorm:"index;uniqueIndex:,composite:checkout_request,priority:1"`
 	Amount                    int64   `json:"amount"`
 	Money                     float64 `json:"money"`
+	InvoiceAmountUnverified   bool    `json:"invoice_amount_unverified,omitempty" gorm:"-"`
 	OriginalRechargeMoney     float64 `json:"original_recharge_money,omitempty" gorm:"-"`
 	QuotaGranted              int64   `json:"quota_granted" gorm:"default:0"`
 	TradeNo                   string  `json:"trade_no" gorm:"unique;type:varchar(255);index"`

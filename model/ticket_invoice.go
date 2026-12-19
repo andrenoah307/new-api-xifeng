@@ -616,7 +616,29 @@ func GetTicketInvoiceDetail(ticketId int) (*TicketInvoice, []*TopUp, error) {
 	if err != nil {
 		return nil, nil, err
 	}
+	unverified := false
+	if shares == nil {
+		total, err := invoiceMoneyCents(invoice.TotalMoney)
+		if err != nil {
+			return nil, nil, err
+		}
+		if invoice.TaxCharge != nil {
+			total -= invoice.TaxCharge.FeeCents
+		}
+		orders := make(map[int]TopUp, len(topUps))
+		for _, o := range topUps {
+			orders[o.Id] = *o
+		}
+		if h := legacyInvoiceHistory(invoice.UserId, invoice.CreatedTime, total, orderIds, orders); h != nil {
+			if err := restoreInvoiceHistory(DB, []*invoiceHistory{h}); err != nil {
+				return nil, nil, err
+			}
+			shares = h.amounts
+			unverified = shares == nil
+		}
+	}
 	for _, o := range topUps {
+		o.InvoiceAmountUnverified = unverified
 		o.OriginalRechargeMoney = o.Money
 		if shares != nil {
 			o.Money = float64(shares[o.Id]) / 100
@@ -811,6 +833,8 @@ func updateInvoiceStatus(db *gorm.DB, ticketId int, adminId int, invoiceStatus i
 }
 
 type InvoiceExportItem struct {
+	AppliedAt           int64                 `json:"-"`
+	SeparateFeeCents    int64                 `json:"-"`
 	Remark              string                `json:"remark" gorm:"column:remark"`
 	IssuerAmounts       []InvoiceIssuerAmount `json:"issuer_amounts" gorm:"-"`
 	UserId              int                   `json:"-"`
@@ -845,7 +869,7 @@ func ListInvoicesForExport(filter InvoiceExportFilter, pageInfo *common.PageInfo
 	items := make([]*InvoiceExportItem, 0)
 
 	query := DB.Table("tickets t").
-		Select("t.user_id, t.id AS ticket_id, ti.company_name, ti.tax_number, ti.email, ti.total_money, ti.top_up_order_ids, ti.order_amounts, ti.remark, t.status, t.created_time, COALESCE(NULLIF(ti.invoice_type, ''), tc.invoice_type) AS invoice_type, tc.mode AS tax_mode, COALESCE(NULLIF(ti.vat_rate_bps, 0), ?) AS tax_rate_bps, CASE WHEN ti.invoice_type IS NOT NULL AND ti.invoice_type <> '' THEN ti.invoice_tax_cents ELSE tc.fee_cents END AS tax_fee_cents", InvoiceVATRateBps).
+		Select("t.user_id, t.id AS ticket_id, ti.company_name, ti.tax_number, ti.email, ti.total_money, ti.created_time AS applied_at, COALESCE(tc.fee_cents, 0) AS separate_fee_cents, ti.top_up_order_ids, ti.order_amounts, ti.remark, t.status, t.created_time, COALESCE(NULLIF(ti.invoice_type, ''), tc.invoice_type) AS invoice_type, tc.mode AS tax_mode, COALESCE(NULLIF(ti.vat_rate_bps, 0), ?) AS tax_rate_bps, CASE WHEN ti.invoice_type IS NOT NULL AND ti.invoice_type <> '' THEN ti.invoice_tax_cents ELSE tc.fee_cents END AS tax_fee_cents", InvoiceVATRateBps).
 		Joins("INNER JOIN ticket_invoices ti ON ti.ticket_id = t.id").
 		Joins("LEFT JOIN invoice_tax_charges tc ON tc.ticket_id = t.id").
 		Where("ti.invoice_status <> ?", InvoiceStatusRejected).

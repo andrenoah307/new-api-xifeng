@@ -56,3 +56,58 @@ func TestInvoiceExportIssuerAmounts(t *testing.T) {
 	assert.Equal(t, 2, items[0].OrderCount)
 	assert.Equal(t, []InvoiceIssuerAmount{{"公账A", 1100}, {"公账B", 3000}}, items[0].IssuerAmounts)
 }
+
+func TestLegacyInvoiceAmountsAtApplication(t *testing.T) {
+	truncateTables(t)
+	const uid = 787
+	t.Cleanup(func() { require.NoError(t, DB.Where("user_id = ?", uid).Delete(&RefundOrderAllocation{}).Error) })
+	orders := []TopUp{
+		{UserId: uid, TradeNo: "before-refund", Money: 50, Status: common.TopUpStatusSuccess, EpayCredentials: `{"gateway_id":"a","account_name":"A"}`},
+		{UserId: uid, TradeNo: "after-refund", Money: 100, Status: common.TopUpStatusSuccess, EpayCredentials: `{"gateway_id":"b","account_name":"B"}`},
+	}
+	require.NoError(t, DB.Create(&orders).Error)
+	ticket := Ticket{UserId: uid, Type: TicketTypeInvoice, Subject: "legacy amounts", Status: TicketStatusResolved, CreatedTime: 50}
+	require.NoError(t, DB.Create(&ticket).Error)
+	inv := TicketInvoice{UserId: uid, TicketId: ticket.Id, TotalMoney: 148.86, InvoiceStatus: InvoiceStatusIssued, CompanyName: "Legacy amounts QA", CreatedTime: 200}
+	ids := []int{orders[0].Id, orders[1].Id}
+	require.NoError(t, inv.SetTopUpOrderIDs(ids))
+	require.NoError(t, DB.Create(&inv).Error)
+	for n, r := range []struct {
+		order     int
+		at, cents int64
+		status    string
+	}{{0, 100, 114, "committed"}, {1, 300, 3352, "committed"}, {1, 110, 200, "released"}} {
+		refund := TicketRefund{UserId: uid, TicketId: 96000 + n, RefundStatus: RefundStatusRefunded, ProcessedTime: r.at}
+		require.NoError(t, DB.Create(&refund).Error)
+		require.NoError(t, DB.Create(&RefundOrderAllocation{UserID: uid, RefundTicketID: refund.TicketId, TopUpID: ids[r.order], RefundCents: r.cents, Status: r.status}).Error)
+	}
+	_, rows, err := GetTicketInvoiceDetail(ticket.Id)
+	require.NoError(t, err)
+	require.Len(t, rows, 2)
+	assert.Equal(t, 48.86, rows[0].Money)
+	assert.Equal(t, 50., rows[0].OriginalRechargeMoney)
+	assert.Equal(t, 100., rows[1].Money)
+	items, _, err := ListInvoicesForExport(InvoiceExportFilter{Keyword: inv.CompanyName}, &common.PageInfo{Page: 1, PageSize: 10})
+	require.NoError(t, err)
+	require.Len(t, items, 1)
+	assert.Equal(t, []InvoiceIssuerAmount{{"A", 4886}, {"B", 10000}}, items[0].IssuerAmounts)
+	require.NoError(t, DB.Model(&inv).Update("total_money", 148.85).Error)
+	_, rows, err = GetTicketInvoiceDetail(ticket.Id)
+	require.NoError(t, err)
+	require.Len(t, rows, 2)
+	assert.True(t, rows[0].InvoiceAmountUnverified)
+	assert.True(t, rows[1].InvoiceAmountUnverified)
+	items, _, err = ListInvoicesForExport(InvoiceExportFilter{Keyword: inv.CompanyName}, &common.PageInfo{Page: 1, PageSize: 10})
+	require.NoError(t, err)
+	require.Len(t, items, 1)
+	assert.Equal(t, []InvoiceIssuerAmount{{"-", 14885}}, items[0].IssuerAmounts)
+	assert.Equal(t, 50., rows[0].OriginalRechargeMoney)
+	require.NoError(t, inv.SetTopUpOrderIDs(ids[:1]))
+	require.NoError(t, DB.Model(&inv).Updates(map[string]any{"total_money": 11.37, "top_up_order_ids": inv.TopUpOrderIds}).Error)
+	require.NoError(t, DB.Model(&RefundOrderAllocation{}).Where("refund_ticket_id = ?", 96000).Update("refund_cents", 3863).Error)
+	_, rows, err = GetTicketInvoiceDetail(ticket.Id)
+	require.NoError(t, err)
+	require.Len(t, rows, 1)
+	assert.Equal(t, 11.37, rows[0].Money)
+	assert.Equal(t, 50., rows[0].OriginalRechargeMoney)
+}

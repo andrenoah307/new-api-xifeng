@@ -666,6 +666,9 @@ func adjustInvoiceOrdersForRefunds(tx *gorm.DB, orders []*TopUp) ([]*TopUp, erro
 	originalTaxes := map[int]int64{}
 	reserved := map[int]bool{}
 	for _, row := range allocations {
+		if row.UserID != orders[0].UserId {
+			return nil, ErrRefundFinanceReview
+		}
 		if row.Status == "reserved" || row.Status == "held" {
 			reserved[row.TopUpID] = true
 			continue

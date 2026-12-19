@@ -437,6 +437,7 @@
     "Amount the user pays to purchase this plan (USD).": "Сумма, которую пользователь платит за покупку этого тарифа (USD).",
     "Amount the user pays to purchase this plan; the actual currency depends on the payment gateway.": "Сумма, которую пользователь платит за покупку тарифа; фактическая валюта зависит от платёжного шлюза.",
     "Amount to pay:": "Сумма к оплате:",
+    "Amount unverified": "Сумма не подтверждена",
     "An invoice is visible only when all linked top-ups match the allowed payment methods and sources.": "Заявка видна, только если все связанные пополнения соответствуют разрешённым способам оплаты и источникам.",
     "An order was refunded after this application. Review the remaining invoice amount and submit a new application or complete invoice corrections before sending.": "После подачи заявки связанный заказ был возвращён. Проверьте оставшуюся сумму для выставления счёта-фактуры и подайте новую заявку или завершите исправление документов перед отправкой.",
     "An unexpected error occurred": "Произошла непредвиденная ошибка",

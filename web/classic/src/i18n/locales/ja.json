@@ -416,6 +416,7 @@
     "Invalid API Key usage alert rule": "API キー使用量通知のルールが無効です",
     "Invalid API Key usage alert settings": "API キー使用量通知の設定が無効です",
     "Order top-up amount": "注文のチャージ額",
+    "Amount unverified": "金額要確認",
     "Invoice amount": "請求金額",
     "Invoice applications": "請求書発行申請",
     "Invoice confirmation": "請求書発行の確認",

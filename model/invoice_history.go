@@ -1,0 +1,98 @@
+package model
+
+import (
+	"github.com/QuantumNous/new-api/common"
+	"gorm.io/gorm"
+)
+
+// Historical amounts are presentation data only. Never turn reconstructed
+// shares into reservations or rewrite a saved invoice/refund snapshot.
+type invoiceHistory struct {
+	userID    int
+	appliedAt int64
+	total     int64
+	amounts   map[int]int64
+}
+
+// Only mismatched whole-order invoices need refund history. Fetch the entire
+// export page in bounded batches, then apply each invoice's own cutoff.
+func restoreInvoiceHistory(db *gorm.DB, histories []*invoiceHistory) error {
+	byOrder := make(map[int][]*invoiceHistory)
+	var ids []int
+	for _, h := range histories {
+		for id := range h.amounts {
+			if len(byOrder[id]) == 0 {
+				ids = append(ids, id)
+			}
+			byOrder[id] = append(byOrder[id], h)
+		}
+	}
+	for start := 0; start < len(ids); start += 500 {
+		var rows []struct {
+			TopUpID       int
+			UserID        int
+			RefundCents   int64
+			ProcessedTime int64
+		}
+		err := db.Table("refund_order_allocations a").Select("a.top_up_id, a.user_id, a.refund_cents, r.processed_time").
+			Joins("JOIN ticket_refunds r ON r.ticket_id = a.refund_ticket_id AND r.user_id = a.user_id").
+			Where("a.top_up_id IN ? AND a.status = ? AND r.refund_status = ? AND r.processed_time > 0", ids[start:min(start+500, len(ids))], "committed", RefundStatusRefunded).Scan(&rows).Error
+		if err != nil {
+			return err
+		}
+		for _, row := range rows {
+			for _, h := range byOrder[row.TopUpID] {
+				if h.amounts == nil || row.UserID != h.userID || row.ProcessedTime > h.appliedAt {
+					continue
+				}
+				if row.RefundCents < 0 || row.RefundCents >= h.amounts[row.TopUpID] {
+					h.amounts = nil
+					continue
+				}
+				h.amounts[row.TopUpID] -= row.RefundCents
+			}
+		}
+	}
+	for _, h := range histories {
+		remaining := h.total
+		for _, amount := range h.amounts {
+			if amount <= 0 || amount > remaining {
+				h.amounts = nil
+				break
+			}
+			remaining -= amount
+		}
+		if remaining != 0 {
+			h.amounts = nil
+		}
+	}
+	return nil
+}
+
+func legacyInvoiceHistory(userID int, appliedAt, total int64, ids []int, orders map[int]TopUp) *invoiceHistory {
+	h := &invoiceHistory{userID: userID, appliedAt: appliedAt, total: total, amounts: make(map[int]int64, len(ids))}
+	var gross int64
+	for _, id := range ids {
+		if _, ok := h.amounts[id]; ok {
+			continue
+		}
+		o, ok := orders[id]
+		amount, err := invoiceMoneyCents(o.Money)
+		if o.CheckoutVersion == 1 {
+			amount = o.PaymentTotalCents
+		}
+		if !ok || o.UserId != userID || o.Status != common.TopUpStatusSuccess || err != nil || amount <= 0 || amount > 100000000000 {
+			h.amounts = nil
+			return h
+		}
+		h.amounts[id] = amount
+		gross += amount
+	}
+	if gross == total {
+		return nil
+	}
+	if gross < total || appliedAt <= 0 {
+		h.amounts = nil
+	}
+	return h
+}

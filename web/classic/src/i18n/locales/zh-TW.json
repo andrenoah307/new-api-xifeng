@@ -414,6 +414,7 @@
     "Invalid API Key usage alert rule": "API Key 用量告警規則無效",
     "Invalid API Key usage alert settings": "API Key 用量告警設定無效",
     "Order top-up amount": "訂單儲值金額",
+    "Amount unverified": "金額待核實",
     "Invoice amount": "開票金額",
     "Invoice applications": "開票申請",
     "Invoice confirmation": "開票事項確認",

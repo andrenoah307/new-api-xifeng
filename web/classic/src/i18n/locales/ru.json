@@ -426,6 +426,7 @@
     "Invalid API Key usage alert rule": "Недопустимое правило уведомления API",
     "Invalid API Key usage alert settings": "Недопустимые настройки уведомлений API",
     "Order top-up amount": "Сумма пополнения заказа",
+    "Amount unverified": "Сумма не подтверждена",
     "Invoice amount": "Сумма счёта",
     "Invoice applications": "Заявки на выставление счёта",
     "Invoice confirmation": "Подтверждение выставления счёта",

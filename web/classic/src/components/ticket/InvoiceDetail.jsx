@@ -118,7 +118,10 @@ const InvoiceDetail = ({
         dataIndex: 'money',
         key: 'money',
         width: 120,
-        render: (value) => Number(value || 0).toFixed(2),
+        render: (value, order) =>
+          order.invoice_amount_unverified
+            ? t('Amount unverified')
+            : Number(value || 0).toFixed(2),
       },
       {
         title: t('Order top-up amount'),

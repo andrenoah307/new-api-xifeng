@@ -50,6 +50,24 @@ func attachInvoiceIssuerAmounts(db *gorm.DB, items []*InvoiceExportItem, itemOrd
 			orders[order.Id] = order
 		}
 	}
+	var histories []*invoiceHistory
+	byItem := make(map[int]*invoiceHistory)
+	for i, item := range items {
+		if item.OrderAmounts != "" || item.AppliedAt <= 0 {
+			continue
+		}
+		total, err := invoiceMoneyCents(item.TotalMoney)
+		if err != nil {
+			return err
+		}
+		if h := legacyInvoiceHistory(item.UserId, item.AppliedAt, total-item.SeparateFeeCents, itemOrderIDs[i], orders); h != nil {
+			byItem[i] = h
+			histories = append(histories, h)
+		}
+	}
+	if err := restoreInvoiceHistory(db, histories); err != nil {
+		return err
+	}
 	for index, item := range items {
 		total, err := invoiceMoneyCents(item.TotalMoney)
 		if err != nil {
@@ -58,6 +76,13 @@ func attachInvoiceIssuerAmounts(db *gorm.DB, items []*InvoiceExportItem, itemOrd
 		shares, err := invoiceShares(item.OrderAmounts, itemOrderIDs[index], item.TotalMoney)
 		if err != nil {
 			return err
+		}
+		if h := byItem[index]; h != nil {
+			if h.amounts == nil {
+				item.IssuerAmounts = []InvoiceIssuerAmount{{AccountName: "-", AmountCents: total}}
+				continue
+			}
+			shares = h.amounts
 		}
 		rows := make([]InvoiceIssuerAmount, 0)
 		positions := map[string]int{}

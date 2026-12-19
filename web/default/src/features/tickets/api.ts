@@ -67,6 +67,7 @@ export interface TicketInvoice {
 }
 
 export interface TicketInvoiceOrder {
+  invoice_amount_unverified?: boolean
   original_recharge_money?: number
   id: number
   trade_no: string

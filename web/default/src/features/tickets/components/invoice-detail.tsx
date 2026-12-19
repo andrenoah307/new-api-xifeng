@@ -164,7 +164,9 @@ export function InvoiceDetail({
                         {formatTimestampToDate(o.create_time)}
                       </TableCell>
                       <TableCell className='font-mono text-xs'>
-                        ¥{o.money.toFixed(2)}
+                        {o.invoice_amount_unverified
+                          ? t('Amount unverified')
+                          : `¥${o.money.toFixed(2)}`}
                       </TableCell>
                       <TableCell className='font-mono text-xs'>
                         {o.original_recharge_money == null
