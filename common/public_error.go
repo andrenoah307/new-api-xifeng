@@ -82,7 +82,7 @@ func PublicErrorMessage(status int, requestID string) string {
 
 // Match operational identifiers and credentials, not ordinary token counts or
 // the word "group" when it is merely a rejected request field.
-var sensitiveErrorPattern = regexp.MustCompile(`(?i)(分组|渠道|供应商|供应方|账号|账户|密钥|凭证|\b(?:groups?|channels?|providers?|tenants?|organizations?|accounts?)(?:[_ -](?:id|name))?\b|\bapi[_ -]?key\b|\bauthorization\b|\bbearer\s+|\b(?:access|refresh)[_ -]?token\b|\b(?:password|secret|credentials?)\b|\bsk-[a-z0-9_-]{8,}|\bAIza[a-z0-9_-]{10,}|https?://|\b[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}\b)`)
+var sensitiveErrorPattern = regexp.MustCompile(`(?i)(分组|渠道|供应商|供应方|密钥|凭证|(?:账号|账户)(?:\s*(?:id|编号|名称|名|标识)|\s*[:：#]\s*|\s+[a-z0-9_-]{3,})|\b(?:groups?|channels?|providers?|tenants?|organizations?)(?:[_ -](?:id|name))?\b|\baccounts?[_ -](?:id|name)\b|\baccounts?\s*[:#]\s*[a-z0-9_-]{3,}\b|\bapi[_ -]?key\b|\bauthorization\b|\bbearer\s+|\b(?:access|refresh)[_ -]?token\b|\b(?:password|secret|credentials?)\b|\bsk-[a-z0-9_-]{8,}|\bAIza[a-z0-9_-]{10,}|https?://|\b[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}\b)`)
 
 var rejectedGroupFieldPattern = regexp.MustCompile(`^(?:status_code=\d+,\s*)?group: Extra inputs are not permitted$`)
 

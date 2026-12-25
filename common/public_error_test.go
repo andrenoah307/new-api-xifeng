@@ -15,7 +15,7 @@ func TestPublicErrorRedaction(t *testing.T) {
 	}{
 		{"group zh", `{"error":{"message":"分组 supplier-private 下模型 demo 无可用渠道","code":"model_not_found"}}`, 503, "上游服务暂不可用，请稍后重试"},
 		{"group en", `{"error":{"message":"No available channel under group supplier-private"}}`, 400, "请求参数有误，请检查请求内容"},
-		{"account", `{"error":{"message":"account supplier-private disabled"}}`, 403, "请求参数有误，请检查请求内容"},
+		{"account identifier", `{"error":{"message":"account: supplier-private disabled"}}`, 403, "请求参数有误，请检查请求内容"},
 		{"credentials", `{"error":{"message":"Authorization: Bearer supplier-private"}}`, 429, "请求参数有误，请检查请求内容"},
 		{"metadata", `{"error":{"message":"failed","metadata":{"provider_name":"supplier-private"}}}`, 422, "请求参数有误，请检查请求内容"},
 		{"code object", `{"error":{"message":"failed","code":{"channel_id":"supplier-private"}}}`, 503, "上游服务暂不可用，请稍后重试"},
@@ -49,6 +49,28 @@ func TestPublicErrorRedaction(t *testing.T) {
 		out, changed := RedactPublicErrorJSON([]byte(input), 0, "local-request")
 		assert.False(t, changed, input)
 		assert.Equal(t, input, string(out))
+	}
+}
+
+func TestOperationalAccountCapacityErrorsRemainVisible(t *testing.T) {
+	for _, message := range []string{
+		"status_code=503, 账号会话池已满（max_sessions）",
+		"status_code=503, 账号并发排队已满，请稍后重试",
+		"All accounts have reached their configured session-pool limit",
+	} {
+		out, changed := RedactPublicErrorMessage(message, 503, "local-request")
+		assert.False(t, changed, message)
+		assert.Equal(t, message, out)
+	}
+
+	for _, message := range []string{
+		"account: supplier-private disabled",
+		"账号 ID 192590 不可用",
+		"account_name=supplier-private disabled",
+	} {
+		out, changed := RedactPublicErrorMessage(message, 403, "local-request")
+		assert.True(t, changed, message)
+		assert.Equal(t, "请求参数有误，请检查请求内容 (request_id: local-request)", out)
 	}
 }
 
