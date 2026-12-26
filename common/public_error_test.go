@@ -70,7 +70,7 @@ func TestOperationalAccountCapacityErrorsRemainVisible(t *testing.T) {
 	} {
 		out, changed := RedactPublicErrorMessage(message, 403, "local-request")
 		assert.True(t, changed, message)
-		assert.Equal(t, "请求参数有误，请检查请求内容 (request_id: local-request)", out)
+		assert.Equal(t, "请求参数有误，请检查请求内容 (request id: local-request)", out)
 	}
 }
 
