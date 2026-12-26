@@ -258,7 +258,7 @@ export function BillingBreakdown(props: {
     } else {
       rows.push({
         label: t('Matched Tier'),
-        value: t('No matching results'),
+        value: other.matched_tier?.trim() || t('No matching results'),
       })
     }
   } else if (isPerCall) {

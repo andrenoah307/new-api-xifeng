@@ -197,10 +197,14 @@ export function formatModelName(log: UsageLog): {
 export function decodeBillingExprB64(exprB64: string | undefined): string {
   if (!exprB64) return ''
   try {
+    const normalized = exprB64
+      .replaceAll('-', '+')
+      .replaceAll('_', '/')
+      .padEnd(Math.ceil(exprB64.length / 4) * 4, '=')
     const binaryString =
       typeof window !== 'undefined'
-        ? window.atob(exprB64)
-        : Buffer.from(exprB64, 'base64').toString('binary')
+        ? window.atob(normalized)
+        : Buffer.from(normalized, 'base64').toString('binary')
     const bytes = new Uint8Array(binaryString.length)
 
     for (let i = 0; i < binaryString.length; i++) {
@@ -272,7 +276,7 @@ export function getTieredBillingSummary(
   other: LogOtherData | null
 ): TieredBillingSummary | null {
   if (!other || other.billing_mode !== 'tiered_expr') return null
-  const exprStr = decodeBillingExprB64(other.expr_b64)
+  const exprStr = decodeBillingExprB64(other.expr_b64) || other.billing_expr || ''
   if (!exprStr) return null
   const tiers = parseTiersFromExpr(exprStr)
   const tier = resolveMatchedTier(tiers, other.matched_tier)

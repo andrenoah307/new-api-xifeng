@@ -24,6 +24,7 @@ import type { TFunction } from 'i18next'
 import { formatLogQuota } from '@/lib/format'
 
 import {
+  getTieredBillingSummary,
   getUpstreamRequestIdSourceLabel,
   renderAuditContent,
 } from './format.ts'
@@ -66,6 +67,37 @@ describe('getUpstreamRequestIdSourceLabel', () => {
         testCase.expected
       )
     }
+  })
+})
+
+describe('getTieredBillingSummary', () => {
+  test('decodes production tiered billing logs and resolves the matched tier', () => {
+    const summary = getTieredBillingSummary({
+      billing_mode: 'tiered_expr',
+      expr_b64:
+        'dGllcigiYmFzZSIsIHAgKiAwLjggKyBjICogMi44ICsgY3IgKiAwLjIzKQ==',
+      matched_tier: 'base',
+    })
+
+    assert.equal(summary?.tier.label, 'base')
+    assert.deepEqual(
+      summary?.priceEntries.map((entry) => [entry.field, entry.price]),
+      [
+        ['inputPrice', 0.8],
+        ['outputPrice', 2.8],
+      ]
+    )
+  })
+
+  test('accepts URL-safe unpadded expression encoding', () => {
+    const summary = getTieredBillingSummary({
+      billing_mode: 'tiered_expr',
+      billing_expr: 'tier("base", p * 1 + c * 2)',
+      expr_b64: 'dGllcigiYmFzZSIsIHAgKiAxICsgYyAqIDIp',
+      matched_tier: 'base',
+    })
+
+    assert.equal(summary?.tier.label, 'base')
   })
 })
 

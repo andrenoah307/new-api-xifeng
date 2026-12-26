@@ -227,6 +227,7 @@ export interface LogOtherData {
   // billing_mode === 'tiered_expr'. expr_b64 is the base64-encoded billing
   // expression and matched_tier is the label of the tier that fired.
   billing_mode?: string
+  billing_expr?: string
   expr_b64?: string
   matched_tier?: string
   // long_context_tier: backend sets true when the ratio-path long-context

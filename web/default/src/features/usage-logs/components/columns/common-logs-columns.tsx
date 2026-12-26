@@ -227,8 +227,11 @@ function buildTypeDetailSegments(
         })
       }
     } else {
+      const matchedTier = other.matched_tier?.trim()
       segments.push({
-        text: `${t('Dynamic Pricing')} · ${t('No matching results')}`,
+        text: matchedTier
+          ? `${t('Dynamic Pricing')} · ${matchedTier}`
+          : `${t('Dynamic Pricing')} · ${t('No matching results')}`,
         muted: true,
       })
     }
