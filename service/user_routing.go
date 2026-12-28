@@ -97,7 +97,7 @@ func PublicRelayData(c *gin.Context, data []byte, status int) ([]byte, bool) {
 		return common.RedactPublicErrorJSON(data, status, c.GetString(common.RequestIdKey))
 	}
 	if status >= 400 {
-		body, _ := common.Marshal(map[string]any{"error": map[string]string{"type": "upstream_error", "code": "upstream_error", "message": common.PublicErrorMessage(status, c.GetString(common.RequestIdKey))}})
+		body, _ := common.Marshal(map[string]any{"error": map[string]string{"type": "upstream_error", "code": common.PublicErrorCode(data), "message": common.PublicErrorMessage(status, c.GetString(common.RequestIdKey))}})
 		return body, true
 	}
 	data, redacted := common.ProjectPublicErrorJSON(data, status, c.GetString(common.RequestIdKey), true)

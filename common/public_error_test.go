@@ -22,6 +22,8 @@ func TestPublicErrorRedaction(t *testing.T) {
 		{"sibling secret", `{"error":{"message":"group unavailable"},"token":"supplier-private"}`, 503, "上游服务暂不可用，请稍后重试"},
 		{"outer response secret", `{"type":"response.failed","response":{"error":{"message":"group unavailable"}},"metadata":{"key":"supplier-private"}}`, 503, "上游服务暂不可用，请稍后重试"},
 		{"escaped", `{"error":{"message":"\u5206\u7ec4 supplier-private unavailable"}}`, 503, "上游服务暂不可用，请稍后重试"},
+		{"upstream insufficient quota", `{"error":{"message":"Forbidden: Insufficient user quota, remaining quota: $-16.580096, url: https://upstream.invalid/v1/responses"}}`, 403, "请求参数有误，请检查请求内容"},
+		{"upstream insufficient quota code", `{"error":{"message":"quota exhausted","code":"insufficient_quota"}}`, 403, "请求参数有误，请检查请求内容"},
 		{"stream", `{"type":"error","message":"channel supplier-private failed","sequence_number":9007199254740993}`, 0, "上游服务暂不可用，请稍后重试"},
 		{"responses", `{"type":"response.failed","response":{"id":"resp-local","error":{"message":"channel supplier-private failed","status_code":429},"usage":{"input_tokens":17}}}`, 0, "请求参数有误，请检查请求内容"},
 	} {
@@ -37,6 +39,16 @@ func TestPublicErrorRedaction(t *testing.T) {
 			if tc.name == "stream" {
 				assert.Contains(t, string(out), "9007199254740993")
 			}
+			if tc.name == "upstream insufficient quota" {
+				assert.Contains(t, string(out), `"code":"upstream_error"`)
+				assert.NotContains(t, string(out), "insufficient_quota")
+				assert.NotContains(t, string(out), "-16.580096")
+				assert.NotContains(t, string(out), "upstream.invalid")
+			}
+			if tc.name == "upstream insufficient quota code" {
+				assert.Contains(t, string(out), `"code":"upstream_error"`)
+				assert.NotContains(t, string(out), "insufficient_quota")
+			}
 		})
 	}
 	for _, input := range []string{
@@ -44,12 +56,18 @@ func TestPublicErrorRedaction(t *testing.T) {
 		`{"error":{"message":"group: Extra inputs are not permitted"}}`,
 		`{"choices":[{"delta":{"content":"分组 supplier-private"}}],"usage":{"total_tokens":9007199254740993}}`,
 		`{"type":"response.output_text.delta","delta":"channel supplier-private"}`,
+		`用户额度不足：当前余额 -16.580096，请充值后重试`,
 		`[DONE]`,
 	} {
 		out, changed := RedactPublicErrorJSON([]byte(input), 0, "local-request")
 		assert.False(t, changed, input)
 		assert.Equal(t, input, string(out))
 	}
+}
+
+func TestClassifyInternalErrorCode(t *testing.T) {
+	assert.Equal(t, InternalErrorCodeUpstreamQuota, ClassifyInternalErrorCode("Forbidden: Insufficient user quota, remaining quota: $-16.580096"))
+	assert.Equal(t, "", ClassifyInternalErrorCode("用户额度不足：当前余额 -16.580096"))
 }
 
 func TestOperationalAccountCapacityErrorsRemainVisible(t *testing.T) {

@@ -24,3 +24,20 @@ func TestPublicErrorDoesNotChangeInternalDecisions(t *testing.T) {
 	assert.Contains(t, err.ToOpenAIError().Message, "private-group")
 	assert.Equal(t, public.Message, err.ToPublicClaudeError("local-id").Message)
 }
+
+func TestPublicErrorClassifiesUpstreamInsufficientQuota(t *testing.T) {
+	raw := OpenAIError{
+		Message: "Forbidden: Insufficient user quota, remaining quota: $-16.580096, url: https://upstream.invalid/v1/responses",
+		Type:    "upstream_error",
+		Code:    "",
+	}
+	err := WithOpenAIError(raw, 403)
+	public := err.ToPublicOpenAIError("local-id")
+
+	assert.Equal(t, "upstream_error", public.Code)
+	assert.Contains(t, public.Message, "请求参数有误，请检查请求内容")
+	assert.Contains(t, public.Message, "local-id")
+	assert.NotContains(t, public.Message, "-16.580096")
+	assert.NotContains(t, public.Message, "upstream.invalid")
+	assert.Contains(t, err.ToOpenAIError().Message, "-16.580096")
+}

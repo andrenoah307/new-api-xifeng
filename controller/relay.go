@@ -728,6 +728,9 @@ func processChannelError(c *gin.Context, channelError types.ChannelError, err *t
 		}
 		other["error_type"] = err.GetErrorType()
 		other["error_code"] = err.GetErrorCode()
+		if internalErrorCode := common.ClassifyInternalErrorCode(err.Error()); internalErrorCode != "" {
+			other["internal_error_code"] = internalErrorCode
+		}
 		other["status_code"] = err.StatusCode
 		other["channel_id"] = channelId
 		adminInfo := make(map[string]interface{})

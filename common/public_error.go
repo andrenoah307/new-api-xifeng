@@ -12,6 +12,8 @@ import (
 
 const UpstreamErrorMessagesOption = "UpstreamErrorMessages"
 
+const InternalErrorCodeUpstreamQuota = "E_UPSTREAM_001"
+
 type UpstreamErrorMessages struct {
 	Client string `json:"client"`
 	Server string `json:"server"`
@@ -84,13 +86,15 @@ func PublicErrorMessage(status int, requestID string) string {
 // the word "group" when it is merely a rejected request field.
 var sensitiveErrorPattern = regexp.MustCompile(`(?i)(分组|渠道|供应商|供应方|密钥|凭证|(?:账号|账户)(?:\s*(?:id|编号|名称|名|标识)|\s*[:：#]\s*|\s+[a-z0-9_-]{3,})|\b(?:groups?|channels?|providers?|tenants?|organizations?)(?:[_ -](?:id|name))?\b|\baccounts?[_ -](?:id|name)\b|\baccounts?\s*[:#]\s*[a-z0-9_-]{3,}\b|\baccounts?\s+[a-z0-9_-]*(?:[-_][a-z0-9_-]+|[0-9]+)[a-z0-9_-]*\b|\bapi[_ -]?key\b|\bauthorization\b|\bbearer\s+|\b(?:access|refresh)[_ -]?token\b|\b(?:password|secret|credentials?)\b|\bsk-[a-z0-9_-]{8,}|\bAIza[a-z0-9_-]{10,}|https?://|\b[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}\b)`)
 
+var upstreamInsufficientQuotaPattern = regexp.MustCompile(`(?i)\binsufficient(?:[_\s]+(?:user[_\s]+)?(?:quota|balance|credits?))\b|\bquota[_\s]+insufficient\b`)
+
 var rejectedGroupFieldPattern = regexp.MustCompile(`^(?:status_code=\d+,\s*)?group: Extra inputs are not permitted$`)
 
 func HasSensitiveErrorDetails(message string) bool {
 	if rejectedGroupFieldPattern.MatchString(strings.TrimSpace(message)) {
 		return false
 	}
-	return sensitiveErrorPattern.MatchString(message) || maskIPPattern.MatchString(message)
+	return sensitiveErrorPattern.MatchString(message) || upstreamInsufficientQuotaPattern.MatchString(message) || maskIPPattern.MatchString(message)
 }
 
 func RedactPublicErrorMessage(message string, status int, requestID string) (string, bool) {
@@ -104,6 +108,24 @@ func RedactPublicErrorMessage(message string, status int, requestID string) (str
 // sequence numbers and successful content unchanged, including large integers.
 func RedactPublicErrorJSON(data []byte, status int, requestID string) ([]byte, bool) {
 	return ProjectPublicErrorJSON(data, status, requestID, false)
+}
+
+func PublicErrorCode(data []byte) string {
+	var root map[string]json.RawMessage
+	if Unmarshal(data, &root) != nil || root == nil {
+		return "upstream_error"
+	}
+	if raw := root["error"]; len(raw) > 0 {
+		return classifyPublicErrorCode(raw)
+	}
+	return classifyPublicErrorCode(data)
+}
+
+func ClassifyInternalErrorCode(message string) string {
+	if upstreamInsufficientQuotaPattern.MatchString(message) {
+		return InternalErrorCodeUpstreamQuota
+	}
+	return ""
 }
 
 // ProjectPublicErrorJSON can suppress all upstream diagnostics on private routes.
@@ -211,14 +233,21 @@ func publicErrorObject(raw json.RawMessage, status int, requestID string) json.R
 			}
 		}
 	}
+	code := classifyPublicErrorCode(raw)
+	result, _ := Marshal(map[string]string{"message": PublicErrorMessage(status, requestID), "type": "upstream_error", "code": code})
+	return result
+}
+
+func classifyPublicErrorCode(raw json.RawMessage) string {
+	var fields map[string]json.RawMessage
+	_ = Unmarshal(raw, &fields)
 	code := "upstream_error"
 	var upstreamCode string
 	_ = Unmarshal(fields["code"], &upstreamCode)
 	// Only public protocol codes may survive replacement of sensitive details.
 	switch upstreamCode {
-	case "model_not_found", "invalid_request_error", "rate_limit_exceeded", "context_length_exceeded", "content_policy_violation", "insufficient_quota", "channel:rate_limited":
+	case "model_not_found", "invalid_request_error", "rate_limit_exceeded", "context_length_exceeded", "content_policy_violation", "channel:rate_limited":
 		code = upstreamCode
 	}
-	result, _ := Marshal(map[string]string{"message": PublicErrorMessage(status, requestID), "type": "upstream_error", "code": code})
-	return result
+	return code
 }
