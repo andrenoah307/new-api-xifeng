@@ -11,6 +11,7 @@ import (
 	"github.com/QuantumNous/new-api/i18n"
 	"github.com/QuantumNous/new-api/pkg/requestip"
 	"github.com/gin-gonic/gin"
+	"github.com/go-redis/redis/v8"
 )
 
 const (
@@ -25,6 +26,35 @@ var inMemoryRateLimiter common.InMemoryRateLimiter
 var defNext = func(c *gin.Context) {
 	c.Next()
 }
+
+func allowRollingWindow(c *gin.Context, key string, maxRequests int, windowSeconds int64) bool {
+	if !common.RedisEnabled {
+		inMemoryRateLimiter.Init(common.RateLimitKeyExpirationDuration)
+		return inMemoryRateLimiter.Request(key, maxRequests, windowSeconds)
+	}
+	if common.RDB == nil {
+		return false
+	}
+	ctx, cancel := context.WithTimeout(c.Request.Context(), time.Second)
+	defer cancel()
+	allowed, err := rollingWindowScript.Run(ctx, common.RDB, []string{key}, maxRequests, windowSeconds).Int()
+	return err == nil && allowed == 1
+}
+
+var rollingWindowScript = redis.NewScript(`
+local now = redis.call('TIME')
+local ms = now[1] * 1000 + math.floor(now[2] / 1000)
+local window_ms = tonumber(ARGV[2]) * 1000
+local oldest = redis.call('LINDEX', KEYS[1], 0)
+while oldest and tonumber(oldest) <= ms - window_ms do
+ redis.call('LPOP', KEYS[1])
+ oldest = redis.call('LINDEX', KEYS[1], 0)
+end
+if redis.call('LLEN', KEYS[1]) >= tonumber(ARGV[1]) then return 0 end
+redis.call('RPUSH', KEYS[1], ms)
+redis.call('EXPIRE', KEYS[1], tonumber(ARGV[2]))
+return 1
+`)
 
 func redisRateLimiter(c *gin.Context, maxRequestNum int, duration int64, mark string) {
 	ctx := context.Background()
@@ -292,7 +322,11 @@ func RateLimitCapacityGate() func(c *gin.Context) {
 }
 
 func rejectRateLimitCapacity(c *gin.Context) {
-	c.Header("Retry-After", strconv.FormatInt(rateLimitCapacityWindowSeconds, 10))
+	rejectRateLimitCapacityFor(c, rateLimitCapacityWindowSeconds)
+}
+
+func rejectRateLimitCapacityFor(c *gin.Context, retryAfterSeconds int64) {
+	c.Header("Retry-After", strconv.FormatInt(retryAfterSeconds, 10))
 	c.JSON(http.StatusServiceUnavailable, gin.H{
 		"success": false,
 		"message": common.TranslateMessage(c, i18n.MsgRateLimitCapacityThrottled),
