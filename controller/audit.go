@@ -30,6 +30,8 @@ var auditContentTemplates = map[string]string{
 	"user.passkey_register": "Registered a passkey",
 	"user.passkey_delete":   "Deleted a passkey",
 	"user.reset_passkey":    "Reset the user passkey",
+	"user.relay_block":      "Suspended relay access for user ${target_user_id} until ${expires_at}",
+	"user.relay_unblock":    "Restored relay access for user ${target_user_id}",
 	"option.update":         "Updated system setting ${key}",
 
 	"channel.create":             "Created channel ${name} (type ${type}, count ${count})",

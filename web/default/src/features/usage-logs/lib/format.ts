@@ -17,6 +17,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import type { TFunction } from 'i18next'
+
 import type { StatusBadgeProps } from '@/components/status-badge'
 import {
   BILLING_PRICING_VARS,
@@ -276,7 +277,8 @@ export function getTieredBillingSummary(
   other: LogOtherData | null
 ): TieredBillingSummary | null {
   if (!other || other.billing_mode !== 'tiered_expr') return null
-  const exprStr = decodeBillingExprB64(other.expr_b64) || other.billing_expr || ''
+  const exprStr =
+    decodeBillingExprB64(other.expr_b64) || other.billing_expr || ''
   if (!exprStr) return null
   const tiers = parseTiersFromExpr(exprStr)
   const tier = resolveMatchedTier(tiers, other.matched_tier)
@@ -347,6 +349,9 @@ const AUDIT_TEMPLATES: Record<string, string> = {
   'user.passkey_delete': 'Deleted a passkey',
   'user.topup_complete': 'Completed top-up order for the user',
   'user.reset_passkey': 'Reset the user passkey',
+  'user.relay_block':
+    'Suspended relay access for user {{target_user_id}} until {{expires_at}}',
+  'user.relay_unblock': 'Restored relay access for user {{target_user_id}}',
   'user.oauth_unbind': 'Removed an OAuth binding for the user',
   // System settings
   'option.update': 'Updated system setting {{key}}',
@@ -428,10 +433,7 @@ export function renderAuditContent(
   if (!template) return null
 
   const params: Record<string, unknown> = { ...op.params }
-  if (
-    op.action === 'user.quota_add' ||
-    op.action === 'user.quota_subtract'
-  ) {
+  if (op.action === 'user.quota_add' || op.action === 'user.quota_subtract') {
     if (typeof params.quota === 'number') {
       params.quota = formatLogQuota(params.quota)
     }

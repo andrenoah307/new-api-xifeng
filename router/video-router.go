@@ -12,6 +12,7 @@ func SetVideoRouter(router *gin.Engine) {
 	videoProxyRouter := router.Group("/v1")
 	videoProxyRouter.Use(middleware.RouteTag("relay"))
 	videoProxyRouter.Use(middleware.TokenOrUserAuth())
+	videoProxyRouter.Use(middleware.UserRelayBlock())
 	videoProxyRouter.Use(middleware.RelayAdmission())
 	{
 		videoProxyRouter.GET("/videos/:task_id/content", controller.VideoProxy)
@@ -20,6 +21,7 @@ func SetVideoRouter(router *gin.Engine) {
 	videoV1Router := router.Group("/v1")
 	videoV1Router.Use(middleware.RouteTag("relay"))
 	videoV1Router.Use(middleware.TokenAuth())
+	videoV1Router.Use(middleware.UserRelayBlock())
 	videoV1Router.Use(middleware.RelayAdmission())
 	videoV1Router.Use(middleware.Distribute())
 	{
@@ -37,6 +39,7 @@ func SetVideoRouter(router *gin.Engine) {
 	klingV1Router := router.Group("/kling/v1")
 	klingV1Router.Use(middleware.RouteTag("relay"))
 	klingV1Router.Use(middleware.TokenAuth())
+	klingV1Router.Use(middleware.UserRelayBlock())
 	klingV1Router.Use(middleware.RelayAdmission())
 	klingV1Router.Use(middleware.KlingRequestConvert())
 	klingV1Router.Use(middleware.Distribute())
@@ -51,6 +54,7 @@ func SetVideoRouter(router *gin.Engine) {
 	jimengOfficialGroup := router.Group("jimeng")
 	jimengOfficialGroup.Use(middleware.RouteTag("relay"))
 	jimengOfficialGroup.Use(middleware.TokenAuth())
+	jimengOfficialGroup.Use(middleware.UserRelayBlock())
 	jimengOfficialGroup.Use(middleware.RelayAdmission())
 	jimengOfficialGroup.Use(middleware.JimengRequestConvert())
 	jimengOfficialGroup.Use(middleware.Distribute())

@@ -21,6 +21,7 @@ func SetRelayRouter(router *gin.Engine) {
 	modelsRouter := router.Group("/v1/models")
 	modelsRouter.Use(middleware.RouteTag("relay"))
 	modelsRouter.Use(middleware.TokenAuth())
+	modelsRouter.Use(middleware.UserRelayBlock())
 	{
 		modelsRouter.GET("", func(c *gin.Context) {
 			switch {
@@ -46,6 +47,7 @@ func SetRelayRouter(router *gin.Engine) {
 	geminiRouter := router.Group("/v1beta/models")
 	geminiRouter.Use(middleware.RouteTag("relay"))
 	geminiRouter.Use(middleware.TokenAuth())
+	geminiRouter.Use(middleware.UserRelayBlock())
 	geminiRouter.Use(middleware.RelayAdmission())
 	{
 		geminiRouter.GET("", func(c *gin.Context) {
@@ -59,6 +61,7 @@ func SetRelayRouter(router *gin.Engine) {
 	geminiCompatibleRouter := router.Group("/v1beta/openai/models")
 	geminiCompatibleRouter.Use(middleware.RouteTag("relay"))
 	geminiCompatibleRouter.Use(middleware.TokenAuth())
+	geminiCompatibleRouter.Use(middleware.UserRelayBlock())
 	geminiCompatibleRouter.Use(middleware.RelayAdmission())
 	{
 		geminiCompatibleRouter.GET("", func(c *gin.Context) {
@@ -70,6 +73,7 @@ func SetRelayRouter(router *gin.Engine) {
 	playgroundRouter.Use(middleware.RouteTag("relay"))
 	playgroundRouter.Use(middleware.SystemPerformanceCheck())
 	playgroundRouter.Use(middleware.UserAuth())
+	playgroundRouter.Use(middleware.UserRelayBlock())
 	playgroundRouter.Use(middleware.RelayAdmission())
 	playgroundRouter.Use(middleware.RefundLiability())
 	playgroundRouter.Use(middleware.Distribute())
@@ -84,6 +88,7 @@ func SetRelayRouter(router *gin.Engine) {
 	relayV1Router.Use(middleware.RouteTag("relay"))
 	relayV1Router.Use(middleware.SystemPerformanceCheck())
 	relayV1Router.Use(middleware.TokenAuth())
+	relayV1Router.Use(middleware.UserRelayBlock())
 	relayV1Router.Use(middleware.RelayAdmission())
 	relayV1Router.Use(middleware.RefundLiability())
 	relayV1Router.Use(middleware.ModelRequestRateLimit())
@@ -197,6 +202,7 @@ func SetRelayRouter(router *gin.Engine) {
 	relaySunoRouter.Use(middleware.RouteTag("relay"))
 	relaySunoRouter.Use(middleware.SystemPerformanceCheck())
 	relaySunoRouter.Use(middleware.TokenAuth())
+	relaySunoRouter.Use(middleware.UserRelayBlock())
 	relaySunoRouter.Use(middleware.RelayAdmission())
 	relaySunoRouter.Use(middleware.RefundLiability())
 	relaySunoRouter.Use(middleware.Distribute())
@@ -219,6 +225,7 @@ func SetRelayRouter(router *gin.Engine) {
 	relayGeminiRouter.Use(middleware.RouteTag("relay"))
 	relayGeminiRouter.Use(middleware.SystemPerformanceCheck())
 	relayGeminiRouter.Use(middleware.TokenAuth())
+	relayGeminiRouter.Use(middleware.UserRelayBlock())
 	relayGeminiRouter.Use(middleware.RelayAdmission())
 	relayGeminiRouter.Use(middleware.RefundLiability())
 	relayGeminiRouter.Use(middleware.ModelRequestRateLimit())
@@ -234,6 +241,7 @@ func SetRelayRouter(router *gin.Engine) {
 func registerMjRouterGroup(relayMjRouter *gin.RouterGroup) {
 	relayMjRouter.GET("/image/:id", relay.RelayMidjourneyImage)
 	relayMjRouter.Use(middleware.TokenAuth())
+	relayMjRouter.Use(middleware.UserRelayBlock())
 	relayMjRouter.Use(middleware.RelayAdmission())
 	relayMjRouter.Use(middleware.RefundLiability())
 	relayMjRouter.Use(middleware.Distribute())

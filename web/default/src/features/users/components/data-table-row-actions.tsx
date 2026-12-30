@@ -61,6 +61,7 @@ import {
 } from '../constants'
 import { getUserActionMessage } from '../lib'
 import type { User, ManageUserAction } from '../types'
+import { RelayBlockDialog } from './dialogs/relay-block-dialog'
 import { RoleManagementDialog } from './dialogs/role-management-dialog'
 import { UserActionConfirm } from './dialogs/user-action-confirm'
 import { UserBindingDialog } from './dialogs/user-binding-dialog'
@@ -85,6 +86,7 @@ export function DataTableRowActions({ row }: DataTableRowActionsProps) {
   const [bindingDialogOpen, setBindingDialogOpen] = useState(false)
   const [subscriptionsDialogOpen, setSubscriptionsDialogOpen] = useState(false)
   const [roleDialogOpen, setRoleDialogOpen] = useState(false)
+  const [relayBlockDialogOpen, setRelayBlockDialogOpen] = useState(false)
 
   const handleEdit = () => {
     setCurrentRow(user)
@@ -269,6 +271,17 @@ export function DataTableRowActions({ row }: DataTableRowActionsProps) {
         {myRole === USER_ROLE.ROOT && (
           <>
             <DropdownMenuItem
+              onSelect={(event) => {
+                event.preventDefault()
+                setRelayBlockDialogOpen(true)
+              }}
+            >
+              {t('Manage relay access')}
+              <DropdownMenuShortcut>
+                <ShieldAlert size={16} />
+              </DropdownMenuShortcut>
+            </DropdownMenuItem>
+            <DropdownMenuItem
               onClick={() => setPending(enterprise ? 'unmark' : 'mark')}
             >
               {enterprise
@@ -381,6 +394,12 @@ export function DataTableRowActions({ row }: DataTableRowActionsProps) {
       <RoleManagementDialog
         open={roleDialogOpen}
         onOpenChange={setRoleDialogOpen}
+        user={user}
+        onSuccess={triggerRefresh}
+      />
+      <RelayBlockDialog
+        open={relayBlockDialogOpen}
+        onOpenChange={setRelayBlockDialogOpen}
         user={user}
         onSuccess={triggerRefresh}
       />

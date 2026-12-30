@@ -190,6 +190,30 @@ export async function resetUserTwoFA(id: number): Promise<ApiResponse> {
   return res.data
 }
 
+export interface UserRelayBlock {
+  expires_at: number
+}
+
+export async function getUserRelayBlock(
+  id: number
+): Promise<ApiResponse<UserRelayBlock | null>> {
+  const res = await api.get(`/api/user/${id}/relay-block`)
+  return res.data
+}
+
+export async function blockUserRelay(
+  id: number,
+  payload: { expires_at: number; reason: string }
+): Promise<ApiResponse<UserRelayBlock>> {
+  const res = await api.post(`/api/user/${id}/relay-block`, payload)
+  return res.data
+}
+
+export async function unblockUserRelay(id: number): Promise<ApiResponse> {
+  const res = await api.delete(`/api/user/${id}/relay-block`)
+  return res.data
+}
+
 /**
  * Get all available groups
  */
