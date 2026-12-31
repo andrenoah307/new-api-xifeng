@@ -26,6 +26,7 @@ export interface TopupListParams {
   page_size: number
   keyword?: string
   status?: string
+  payment_method?: string
   invoice_type?: string
   start_time?: number
   end_time?: number

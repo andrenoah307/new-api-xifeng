@@ -549,9 +549,10 @@ func GetAllTopUps(c *gin.Context) {
 // parseTopUpFilter extracts keyword / status / time-range query params.
 func parseTopUpFilter(c *gin.Context) model.TopUpFilter {
 	filter := model.TopUpFilter{
-		Keyword:     c.Query("keyword"),
-		Status:      c.Query("status"),
-		InvoiceType: c.Query("invoice_type"),
+		Keyword:       c.Query("keyword"),
+		Status:        c.Query("status"),
+		PaymentMethod: c.Query("payment_method"),
+		InvoiceType:   c.Query("invoice_type"),
 	}
 	if v, err := strconv.ParseInt(c.Query("start_time"), 10, 64); err == nil {
 		filter.StartTime = v

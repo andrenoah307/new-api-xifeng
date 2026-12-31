@@ -239,11 +239,12 @@ const searchTopUpCountHardLimit = 10000
 
 // TopUpFilter holds optional filter conditions for topup queries.
 type TopUpFilter struct {
-	Keyword     string
-	Status      string
-	InvoiceType string
-	StartTime   int64
-	EndTime     int64
+	Keyword       string
+	Status        string
+	PaymentMethod string
+	InvoiceType   string
+	StartTime     int64
+	EndTime       int64
 
 	ExcludeSources []string
 }
@@ -457,6 +458,9 @@ func isNumericString(s string) bool {
 
 // applyTopUpAdminFilters 管理员查询：keyword 搜索 trade_no / user_id / username
 func applyTopUpAdminFilters(query *gorm.DB, filter TopUpFilter) (*gorm.DB, error) {
+	if filter.PaymentMethod != "" {
+		query = query.Where("top_ups.payment_method = ?", filter.PaymentMethod)
+	}
 	if filter.InvoiceType != "" {
 		if filter.InvoiceType != "ordinary" && filter.InvoiceType != "special" && filter.InvoiceType != "none" {
 			return query, ErrInvoiceTaxInvalid
@@ -491,6 +495,9 @@ func applyTopUpAdminFilters(query *gorm.DB, filter TopUpFilter) (*gorm.DB, error
 
 // applyTopUpQueryFilters applies keyword / status / time range filters to a GORM query.
 func applyTopUpQueryFilters(query *gorm.DB, filter TopUpFilter) (*gorm.DB, error) {
+	if filter.PaymentMethod != "" {
+		query = query.Where("payment_method = ?", filter.PaymentMethod)
+	}
 	if filter.Keyword != "" {
 		pattern, err := sanitizeLikePattern(filter.Keyword)
 		if err != nil {

@@ -47,6 +47,7 @@ import { useAuthStore } from '@/stores/auth-store'
 import { getTopups, completeTopupOrder, type TopupRecord } from '../api'
 import {
   DEFAULT_PAGE_SIZE,
+  PAYMENT_METHOD_OPTIONS,
   TOPUP_STATUS_OPTIONS,
   topupQueryKeys,
 } from '../constants'
@@ -66,6 +67,7 @@ export function TopupTable() {
 
   const [columnVisibility, setColumnVisibility] = useState<VisibilityState>({})
   const [statusFilter, setStatusFilter] = useState('__all__')
+  const [paymentMethodFilter, setPaymentMethodFilter] = useState('__all__')
   const [invoiceTypeFilter, setInvoiceTypeFilter] = useState('__all__')
   const [editingInvoice, setEditingInvoice] = useState<TopupRecord | null>(null)
   const [dateStart, setDateStart] = useState<Date | undefined>()
@@ -99,6 +101,10 @@ export function TopupTable() {
       page_size: pagination.pageSize,
       keyword: debouncedKeyword || undefined,
       status: statusFilter === '__all__' ? undefined : statusFilter,
+      payment_method:
+        admin && paymentMethodFilter !== '__all__'
+          ? paymentMethodFilter
+          : undefined,
       invoice_type:
         financeEnabled && admin && invoiceTypeFilter !== '__all__'
           ? invoiceTypeFilter
@@ -112,6 +118,7 @@ export function TopupTable() {
       pagination,
       debouncedKeyword,
       statusFilter,
+      paymentMethodFilter,
       dateStart,
       dateEnd,
       admin,
@@ -233,6 +240,32 @@ export function TopupTable() {
           )}
           additionalSearch={
             <div className='flex flex-wrap items-center gap-2'>
+              {admin && (
+                <Select
+                  value={paymentMethodFilter}
+                  onValueChange={(value) => {
+                    if (value != null) {
+                      setPaymentMethodFilter(value)
+                      onPaginationChange({ ...pagination, pageIndex: 0 })
+                    }
+                  }}
+                >
+                  <SelectTrigger
+                    className='h-8 w-[150px]'
+                    aria-label={t('Payment Method')}
+                  >
+                    <SelectValue placeholder={t('Payment Method')} />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value='__all__'>{t('All')}</SelectItem>
+                    {PAYMENT_METHOD_OPTIONS.map((option) => (
+                      <SelectItem key={option.value} value={option.value}>
+                        {t(option.label)}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              )}
               {admin && financeEnabled && (
                 <Select
                   value={invoiceTypeFilter}

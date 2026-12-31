@@ -35,9 +35,15 @@ export const PAYMENT_METHOD_MAP: Record<string, string> = {
   stripe: 'Stripe',
   creem: 'Creem',
   waffo: 'Waffo',
+  waffo_pancake: 'Waffo Pancake',
+  balance: 'Balance',
   alipay: 'Alipay',
   wxpay: 'WeChat Pay',
 }
+
+export const PAYMENT_METHOD_OPTIONS = Object.entries(PAYMENT_METHOD_MAP).map(
+  ([value, label]) => ({ value, label })
+)
 
 export function isSubscriptionTopup(record: {
   amount: number
