@@ -418,6 +418,19 @@ const AUDIT_TEMPLATES: Record<string, string> = {
   generic: '{{method}} {{route}}',
 }
 
+function formatAuditTimestamp(value: unknown): unknown {
+  const timestamp =
+    typeof value === 'number'
+      ? value
+      : typeof value === 'string' && value.trim() !== ''
+        ? Number(value)
+        : Number.NaN
+  if (!Number.isFinite(timestamp)) return value
+
+  const date = new Date(timestamp * 1000)
+  return Number.isNaN(date.getTime()) ? value : date.toLocaleString()
+}
+
 /**
  * Render the localized content of an audit/login log from its structured
  * `other.op` descriptor. Returns null when the log has no recognized action,
@@ -444,6 +457,8 @@ export function renderAuditContent(
     if (typeof params.to === 'number') {
       params.to = formatLogQuota(params.to)
     }
+  } else if (op.action === 'user.relay_block') {
+    params.expires_at = formatAuditTimestamp(params.expires_at)
   }
 
   return t(template, params)

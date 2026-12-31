@@ -180,3 +180,41 @@ describe('renderAuditContent quota actions', () => {
     )
   })
 })
+
+describe('renderAuditContent relay suspension actions', () => {
+  test('formats the relay suspension expiry timestamp for administrators', () => {
+    const expiresAt = 1_800_000_000
+
+    assert.equal(
+      renderAuditContent(
+        {
+          op: {
+            action: 'user.relay_block',
+            params: { target_user_id: 42, expires_at: expiresAt },
+          },
+        },
+        translate
+      ),
+      `Suspended relay access for user 42 until ${new Date(
+        expiresAt * 1000
+      ).toLocaleString()}`
+    )
+  })
+
+  test('preserves an invalid historical expiry value', () => {
+    const expiresAt = 'not-a-timestamp'
+
+    assert.equal(
+      renderAuditContent(
+        {
+          op: {
+            action: 'user.relay_block',
+            params: { target_user_id: 42, expires_at: expiresAt },
+          },
+        },
+        translate
+      ),
+      `Suspended relay access for user 42 until ${expiresAt}`
+    )
+  })
+})
